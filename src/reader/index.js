@@ -36,6 +36,7 @@ export const DEFAULT_CALLOUT_LABELS = {
 const readerConfig = {
   calloutLabels: { ...DEFAULT_CALLOUT_LABELS },
   renderMathML: null,
+  resolveVideoPoster: null,
 };
 
 function mergeCalloutLabels(override) {
@@ -62,6 +63,11 @@ export function configureMarkdownReader(opts = {}) {
   }
   if (typeof opts.renderMathML === 'function' || opts.renderMathML === null) {
     readerConfig.renderMathML = opts.renderMathML;
+  }
+  if (typeof opts.onResolveVideoPoster === 'function' || opts.onResolveVideoPoster === null) {
+    readerConfig.resolveVideoPoster = opts.onResolveVideoPoster;
+  } else if (typeof opts.resolveVideoPoster === 'function' || opts.resolveVideoPoster === null) {
+    readerConfig.resolveVideoPoster = opts.resolveVideoPoster;
   }
 }
 
@@ -242,13 +248,19 @@ function renderMathHtml(tex, displayMode, customRenderMathML) {
 function buildVideoCardHtml(parsedLine) {
   const media = parsedLine.media;
   const title = parsedLine.title || (media.providerLabel + '视频');
+  const posterUrl = MdMedia.sanitizePosterUrl(parsedLine.poster || media.defaultPosterUrl || '');
   if (media.kind === 'embed' && media.embedUrl) {
     const metaParts = [media.providerLabel];
     if (media.page > 1) metaParts.push('P' + media.page);
     if (media.startSec > 0) metaParts.push('从 ' + media.startSec + 's 开始');
+    const posterHtml = posterUrl
+      ? '<img class="md-video-poster" src="' + escapeHtml(posterUrl) + '" alt="' + escapeHtml(title) + '" loading="lazy" referrerpolicy="no-referrer">' +
+        '<div class="md-video-scrim" aria-hidden="true"></div>'
+      : '';
     return (
-      '<div class="md-video-box" data-video-provider="' + escapeHtml(media.provider) + '" data-video-url="' + escapeHtml(media.canonicalUrl) + '" data-video-title="' + escapeHtml(title) + '">' +
+      '<div class="md-video-box' + (posterUrl ? ' is-has-poster' : '') + '" data-video-provider="' + escapeHtml(media.provider) + '" data-video-url="' + escapeHtml(media.canonicalUrl) + '" data-video-title="' + escapeHtml(title) + '">' +
         '<div class="md-video-stage">' +
+          posterHtml +
           '<div class="md-video-facade">' +
             '<div class="md-video-badge">' + escapeHtml(metaParts.join(' · ')) + '</div>' +
             '<div class="md-video-title">' + escapeHtml(title) + '</div>' +
@@ -357,6 +369,17 @@ function preprocessMarkdownExtensions(md, customRenderMathML) {
       continue;
     }
 
+    // 对齐段落/标题块 <p class="cme-align-...">...</p> / <hN class="cme-align-...">...</hN>
+    const alignM = line.match(/^\s{0,3}<(p|h[1-6])\s+[^>]*\bcme-align-(left|center|right|justify)\b[^>]*>([\s\S]*?)<\/\1>\s*$/i);
+    if (alignM) {
+      const tag = alignM[1].toLowerCase();
+      const align = alignM[2].toLowerCase();
+      const innerPre = processInlineExtensions(alignM[3], stash, customRenderMathML);
+      const innerHtml = String(marked.parseInline(innerPre, { async: false }));
+      outLines.push('\n' + stash('<' + tag + ' class="cme-align-' + align + '">' + innerHtml + '</' + tag + '>') + '\n');
+      continue;
+    }
+
     // 视频指令 @[video](https://... "可选标题")
     const tLine = line.trim();
     if (tLine.indexOf('@[video](') === 0) {
@@ -400,8 +423,12 @@ function preprocessMarkdownExtensions(md, customRenderMathML) {
 
 function restoreTokens(html, tokens) {
   if (!tokens.length) return html;
-  const out = html.replace(/<p>\s*@@MDTOKEN_(\d+)@@\s*<\/p>/g, (_, idx) => tokens[Number(idx)] || '');
-  return out.replace(/@@MDTOKEN_(\d+)@@/g, (_, idx) => tokens[Number(idx)] || '');
+  let out = html;
+  for (let pass = 0; pass < 3 && out.indexOf('@@MDTOKEN_') >= 0; pass += 1) {
+    out = out.replace(/<p>\s*@@MDTOKEN_(\d+)@@\s*<\/p>/g, (_, idx) => tokens[Number(idx)] || '');
+    out = out.replace(/@@MDTOKEN_(\d+)@@/g, (_, idx) => tokens[Number(idx)] || '');
+  }
+  return out;
 }
 
 function transformCalloutBlockquotes(html, calloutLabels) {
@@ -425,7 +452,7 @@ export function sanitizedMarkdown(md, opts = {}) {
       USE_PROFILES: { html: true, mathMl: true },
       FORBID_TAGS: ['iframe', 'script', 'object', 'embed', 'style', 'svg', 'form'],
       FORBID_ATTR: ['style', 'onerror', 'onload', 'onclick', 'onmouseover', 'srcdoc'],
-      ADD_ATTR: ['target', 'rel', 'data-video-url', 'data-video-provider', 'data-video-title', 'data-video-play', 'colspan', 'rowspan'],
+      ADD_ATTR: ['target', 'rel', 'referrerpolicy', 'loading', 'data-video-url', 'data-video-provider', 'data-video-title', 'data-video-play', 'data-cme-fg', 'data-cme-bg', 'data-cme-align', 'colspan', 'rowspan'],
     });
   }
   return '<pre>' + escapeHtml(text) + '</pre>';
@@ -620,7 +647,7 @@ function bindContainerDelegation(el) {
     }
 
     const img = target.closest('img');
-    if (img && el.contains(img) && !img.closest('a')) {
+    if (img && el.contains(img) && !img.closest('a') && !img.closest('.md-video-box')) {
       openMarkdownLightbox(img);
     }
   });
@@ -629,7 +656,7 @@ function bindContainerDelegation(el) {
 // 原生轻量目录大纲生成
 export function buildMarkdownOutline(contentEl, outlineEl) {
   if (!contentEl || !outlineEl || typeof document === 'undefined') return 0;
-  const headings = contentEl.querySelectorAll('h1, h2, h3, h4');
+  const headings = contentEl.querySelectorAll('h1, h2, h3, h4, h5, h6');
   outlineEl.innerHTML = '';
   if (!headings || !headings.length) return 0;
 
@@ -641,7 +668,7 @@ export function buildMarkdownOutline(contentEl, outlineEl) {
     if (!h.id) h.id = 'md-sec-' + (idx + 1);
     const level = parseInt(h.tagName.slice(1), 10) || 2;
     const li = document.createElement('li');
-    li.className = 'md-outline-item md-outline-lv' + Math.min(Math.max(level, 1), 4);
+    li.className = 'md-outline-item md-outline-lv' + Math.min(Math.max(level, 1), 6);
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'md-outline-btn';
@@ -729,6 +756,57 @@ export function printMarkdownArticle(opts = {}) {
 
 let renderSeq = 0;
 
+function attachPosterErrorFallback(box, imgEl) {
+  if (!box || !imgEl) return;
+  imgEl.addEventListener('error', () => {
+    box.classList.remove('is-has-poster');
+    const scrim = box.querySelector('.md-video-scrim');
+    if (scrim && scrim.parentNode) scrim.parentNode.removeChild(scrim);
+    if (imgEl.parentNode) imgEl.parentNode.removeChild(imgEl);
+  }, { once: true });
+}
+
+function enhanceVideoPosters(el, opts) {
+  if (!el || typeof document === 'undefined' || !el.querySelectorAll) return;
+  const resolver = (opts && typeof opts.onResolveVideoPoster === 'function')
+    ? opts.onResolveVideoPoster
+    : readerConfig.resolveVideoPoster;
+
+  const boxes = el.querySelectorAll('.md-video-box');
+  Array.prototype.forEach.call(boxes, (box) => {
+    const existingImg = box.querySelector('img.md-video-poster');
+    if (existingImg) {
+      attachPosterErrorFallback(box, existingImg);
+      return;
+    }
+    if (typeof resolver !== 'function') return;
+    const rawUrl = box.getAttribute('data-video-url') || '';
+    const media = MdMedia.parseVideoUrl(rawUrl, { embedOnly: true });
+    if (!media) return;
+    Promise.resolve(resolver(media)).then((res) => {
+      if (!res || !box.isConnected || box.classList.contains('is-playing')) return;
+      const rawPoster = typeof res === 'string' ? res : (res.poster || res.posterUrl || res.cover || '');
+      const cleanPoster = MdMedia.sanitizePosterUrl(rawPoster);
+      if (!cleanPoster) return;
+      const stage = box.querySelector('.md-video-stage');
+      if (!stage || stage.querySelector('img.md-video-poster')) return;
+      const img = document.createElement('img');
+      img.className = 'md-video-poster';
+      img.src = cleanPoster;
+      img.alt = box.getAttribute('data-video-title') || (media.providerLabel + '视频封面');
+      img.setAttribute('loading', 'lazy');
+      img.setAttribute('referrerpolicy', 'no-referrer');
+      const scrim = document.createElement('div');
+      scrim.className = 'md-video-scrim';
+      scrim.setAttribute('aria-hidden', 'true');
+      attachPosterErrorFallback(box, img);
+      stage.insertBefore(scrim, stage.firstChild);
+      stage.insertBefore(img, scrim);
+      box.classList.add('is-has-poster');
+    }).catch(() => {});
+  });
+}
+
 // 单次渲染成型
 export function renderMarkdownSafe(el, md, opts = {}) {
   if (!el) return Promise.resolve();
@@ -751,6 +829,7 @@ export function renderMarkdownSafe(el, md, opts = {}) {
 
   try { enhanceArticleTables(el); } catch {}
   try { enhanceCodeBlocks(el); } catch {}
+  try { enhanceVideoPosters(el, opts); } catch {}
   try { bindContainerDelegation(el); } catch {}
 
   if (onUpdate) {

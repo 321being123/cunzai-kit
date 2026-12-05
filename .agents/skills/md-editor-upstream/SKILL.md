@@ -31,7 +31,7 @@ description: "收到涉及 Markdown 编辑器、所见即所得、分屏预览�
 1. 核对 `D:\Users\cunzaimarkdown` 的 `git status`（不覆盖他人未提交改动）。
 2. 在 `src/` 对应模块修复根因，遵守严格 CSP 约束（零外部 CDN、零内联 `style=` / `onclick=`、`injectCSS: false`）。
 3. **强制补一条针对本次问题的回归单测**到 `test/`，确保先复现/覆盖边界再通过。
-4. 递增 `package.json` 版本号（修复 Bug 递增补丁位 `x.y.Z`，新增向后兼容能力递增次版本 `x.Y.0`）。
+4. 递增 `package.json` 版本号：**默认只能递增最低位版本号（补丁位 `x.y.Z`）**；主版本号（`X`）与次版本号（`Y`）严禁自行递增，必须由用户明确确认后方可修改。
 5. 运行完整验证：
    ```powershell
    Set-Location "D:\Users\cunzaimarkdown"

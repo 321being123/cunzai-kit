@@ -1,5 +1,6 @@
 // Tiptap Headless 核心依赖装配（严守 CSP：初始化固定 injectCSS: false，零外部 CDN）
 import { Editor, Node, Mark, Extension, mergeAttributes } from '@tiptap/core';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table';
 import Image from '@tiptap/extension-image';
@@ -25,6 +26,8 @@ export const TiptapVendor = {
   Node,
   Mark,
   Extension,
+  Plugin,
+  PluginKey,
   mergeAttributes,
   StarterKit,
   Table,

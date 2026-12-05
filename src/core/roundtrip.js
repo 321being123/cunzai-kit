@@ -1,8 +1,10 @@
 // Markdown 三态往返逐字保真引擎（零 DOM、零网络、Node/浏览器同源）
 import { MdMedia as mdMedia } from './media.js';
+import { normalizeColorId } from './colors.js';
 
 var CALLOUT_TYPES = { TIP: 'tip', NOTE: 'note', WARNING: 'warning', CAUTION: 'caution', IMPORTANT: 'important' };
 var RAW_HTML_BLOCK_START_RE = /^\s{0,3}<(table|details|summary|div|section|article|aside|figure|figcaption|iframe|style|script|pre|dl|form|fieldset|svg|math)\b/i;
+var ALIGN_BLOCK_RE = /^\s{0,3}<(p|h[1-6])\s+[^>]*\bcme-align-(left|center|right|justify)\b[^>]*>([\s\S]*?)<\/\1>\s*$/i;
 
 // ---------- 稳定轻量内容指纹（FNV-1a 64-bit 双 32 位拼接，零依赖、跨 Node/浏览器一致） ----------
 function fnv1aHash(str) {
@@ -176,6 +178,10 @@ function isHtmlBlockStart(text) {
   return RAW_HTML_BLOCK_START_RE.test(text) || /^\s{0,3}<!--/.test(text);
 }
 
+function isAlignedBlockLine(text) {
+  return ALIGN_BLOCK_RE.test(text);
+}
+
 function tokenizeTopLevelBlocks(md) {
   var lines = splitLinesLossless(md);
   var blocks = [];
@@ -253,6 +259,11 @@ function tokenizeTopLevelBlocks(md) {
         }
       }
     }
+    // 5.5 对齐段落/标题块 <p class="cme-align-..."> / <hN class="cme-align-...">
+    else if (isAlignedBlockLine(line.text)) {
+      kind = 'aligned_block';
+      i += 1;
+    }
     // 6. 标题
     else if (isHeadingLine(line.text)) {
       kind = 'heading';
@@ -303,7 +314,8 @@ function tokenizeTopLevelBlocks(md) {
         var nextText = lines[i].text;
         if (isFenceStart(nextText) || isMathBlockStart(nextText) || isHeadingLine(nextText)
           || isHrLine(nextText) || isBlockquoteLine(nextText) || isListLine(nextText)
-          || isVideoLine(nextText) || isFootnoteDefLine(nextText) || isHtmlBlockStart(nextText)) {
+          || isVideoLine(nextText) || isFootnoteDefLine(nextText) || isHtmlBlockStart(nextText)
+          || isAlignedBlockLine(nextText)) {
           break;
         }
         if (nextText.indexOf('|') >= 0 && i + 1 < lines.length && isTableDelimiterLine(lines[i + 1].text)) {
@@ -472,14 +484,30 @@ function parseInlineToTiptap(src, activeMarks) {
       }
     }
 
-    // 兼容读取历史 <mark>...</mark>
+    // 兼容读取历史 <mark>...</mark> 与带底色 <mark class="cme-bg-...">...</mark>
     if (s[i] === '<' && /^<mark(?:\s+[^>]*)?>/i.test(s.slice(i))) {
-      var openMarkM = s.slice(i).match(/^<mark(?:\s+[^>]*)?>([\s\S]*?)<\/mark>/i);
-      if (openMarkM) {
-        var markNodes = parseInlineToTiptap(openMarkM[1], marks.concat([{ type: 'highlight' }]));
+      var markMatched = matchBalancedInlineTag(s, i, 'mark');
+      if (markMatched) {
+        var bgColorId = extractColorIdFromTagAttrs(markMatched.attrs, 'bg');
+        var hlMark = bgColorId ? { type: 'highlight', attrs: { color: bgColorId } } : { type: 'highlight' };
+        var markNodes = parseInlineToTiptap(markMatched.inner, marks.concat([hlMark]));
         out = out.concat(markNodes);
-        i += openMarkM[0].length;
+        i = markMatched.end;
         continue;
+      }
+    }
+
+    // 字体颜色 <span class="cme-fg-...">...</span>（或 data-cme-fg="..."）
+    if (s[i] === '<' && /^<span\s+[^>]*>/i.test(s.slice(i))) {
+      var spanMatched = matchBalancedInlineTag(s, i, 'span');
+      if (spanMatched) {
+        var fgColorId = extractColorIdFromTagAttrs(spanMatched.attrs, 'fg');
+        if (fgColorId) {
+          var fgNodes = parseInlineToTiptap(spanMatched.inner, marks.concat([{ type: 'textColor', attrs: { color: fgColorId } }]));
+          out = out.concat(fgNodes);
+          i = spanMatched.end;
+          continue;
+        }
       }
     }
 
@@ -523,6 +551,54 @@ function parseInlineToTiptap(src, activeMarks) {
   return out;
 }
 
+function matchBalancedInlineTag(s, startIdx, tagName) {
+  var openRe = new RegExp('^<' + tagName + '(\\s+[^>]*)?>', 'i');
+  var openM = s.slice(startIdx).match(openRe);
+  if (!openM) return null;
+  var innerStart = startIdx + openM[0].length;
+  var tokenRe = new RegExp('<(\\/?)' + tagName + '(?:\\s+[^>]*)?>', 'gi');
+  tokenRe.lastIndex = innerStart;
+  var depth = 1;
+  var m;
+  while ((m = tokenRe.exec(s)) !== null) {
+    if (m[1] === '/') {
+      depth -= 1;
+      if (depth === 0) {
+        return {
+          attrs: openM[1] || '',
+          inner: s.slice(innerStart, m.index),
+          end: tokenRe.lastIndex,
+        };
+      }
+    } else {
+      depth += 1;
+    }
+  }
+  return null;
+}
+
+function extractColorIdFromTagAttrs(attrStr, kind) {
+  var raw = String(attrStr || '');
+  if (!raw) return null;
+  var dataRe = kind === 'fg'
+    ? /\bdata-cme-fg\s*=\s*["']?([a-z0-9-]+)["']?/i
+    : /\bdata-cme-bg\s*=\s*["']?([a-z0-9-]+)["']?/i;
+  var dm = raw.match(dataRe);
+  if (dm) {
+    var fromData = normalizeColorId(dm[1]);
+    if (fromData) return fromData;
+  }
+  var clsRe = kind === 'fg'
+    ? /\bcme-fg-([a-z0-9-]+)\b/i
+    : /\bcme-bg-([a-z0-9-]+)\b/i;
+  var cm = raw.match(clsRe);
+  if (cm) {
+    var fromCls = normalizeColorId(cm[1]);
+    if (fromCls) return fromCls;
+  }
+  return null;
+}
+
 function findMatchingParen(s, openIdx) {
   var depth = 0;
   for (var i = openIdx; i < s.length; i++) {
@@ -561,6 +637,18 @@ function blockToTiptapNode(blk) {
 
   if (blk.kind === 'empty') {
     node = { type: 'paragraph', content: [] };
+  } else if (blk.kind === 'aligned_block') {
+    var am = body.match(ALIGN_BLOCK_RE);
+    var tag = am ? am[1].toLowerCase() : 'p';
+    var alignVal = am ? am[2].toLowerCase() : 'left';
+    var innerMd = am ? am[3] : body;
+    var alignAttrs = (alignVal && alignVal !== 'left') ? { textAlign: alignVal } : {};
+    if (tag[0] === 'h') {
+      var alv = Math.min(Math.max(parseInt(tag.slice(1), 10) || 1, 1), 6);
+      node = { type: 'heading', attrs: Object.assign({ level: alv }, alignAttrs), content: parseInlineToTiptap(innerMd) };
+    } else {
+      node = { type: 'paragraph', attrs: alignAttrs, content: parseInlineToTiptap(innerMd) };
+    }
   } else if (blk.kind === 'heading') {
     var hm = body.match(/^\s{0,3}(#{1,6})(?:\s+(.*?))?\s*$/);
     var level = hm ? Math.min(Math.max(hm[1].length, 1), 6) : 1;
@@ -593,6 +681,7 @@ function blockToTiptapNode(blk) {
       attrs: {
         url: parsedVid ? parsedVid.url : body.trim(),
         title: parsedVid ? parsedVid.title : '',
+        poster: parsedVid ? (parsedVid.poster || '') : '',
         provider: parsedVid && parsedVid.media ? parsedVid.media.provider : 'external',
         providerLabel: parsedVid && parsedVid.media ? parsedVid.media.providerLabel : '外部视频',
       },
@@ -629,11 +718,22 @@ function blockToTiptapNode(blk) {
     var tLines = body.split(/\r?\n/);
     var headerCells = splitTableRow(tLines[0]);
     var colCount = headerCells.length;
+    var alignCells = splitTableRow(tLines[1] || '');
+    var colAligns = [];
+    for (var ci = 0; ci < colCount; ci++) {
+      var rawDelim = String(alignCells[ci] || '').trim();
+      if (/^:-+:$/.test(rawDelim)) colAligns.push('center');
+      else if (/^-+:$/.test(rawDelim)) colAligns.push('right');
+      else colAligns.push(null);
+    }
     var rows = [];
     rows.push({
       type: 'tableRow',
-      content: headerCells.map(function (c) {
-        return { type: 'tableHeader', content: [{ type: 'paragraph', content: parseInlineToTiptap(c) }] };
+      content: headerCells.map(function (c, idx) {
+        var cellAttrs = colAligns[idx] ? { textAlign: colAligns[idx] } : undefined;
+        var cellNode = { type: 'tableHeader', content: [{ type: 'paragraph', content: parseInlineToTiptap(c) }] };
+        if (cellAttrs) cellNode.attrs = cellAttrs;
+        return cellNode;
       }),
     });
     for (var r = 2; r < tLines.length; r++) {
@@ -641,8 +741,11 @@ function blockToTiptapNode(blk) {
       while (cells.length < colCount) cells.push('');
       rows.push({
         type: 'tableRow',
-        content: cells.slice(0, colCount).map(function (c) {
-          return { type: 'tableCell', content: [{ type: 'paragraph', content: parseInlineToTiptap(c) }] };
+        content: cells.slice(0, colCount).map(function (c, idx) {
+          var cellAttrs = colAligns[idx] ? { textAlign: colAligns[idx] } : undefined;
+          var cellNode = { type: 'tableCell', content: [{ type: 'paragraph', content: parseInlineToTiptap(c) }] };
+          if (cellAttrs) cellNode.attrs = cellAttrs;
+          return cellNode;
         }),
       });
     }
@@ -747,8 +850,13 @@ function applyMarks(text, marks) {
     if (m.type === 'bold') s = '**' + s + '**';
     else if (m.type === 'italic') s = '*' + s + '*';
     else if (m.type === 'strike') s = '~~' + s + '~~';
-    else if (m.type === 'highlight') s = '==' + s + '==';
-    else if (m.type === 'link') {
+    else if (m.type === 'highlight') {
+      var bgId = m.attrs && m.attrs.color ? normalizeColorId(m.attrs.color) : null;
+      s = bgId ? '<mark class="cme-bg-' + bgId + '">' + s + '</mark>' : '==' + s + '==';
+    } else if (m.type === 'textColor') {
+      var fgId = m.attrs && m.attrs.color ? normalizeColorId(m.attrs.color) : null;
+      if (fgId) s = '<span class="cme-fg-' + fgId + '">' + s + '</span>';
+    } else if (m.type === 'link') {
       var href = (m.attrs && m.attrs.href) || '';
       s = '[' + s + '](' + href + ')';
     }
@@ -759,11 +867,22 @@ function applyMarks(text, marks) {
 function serializeBlockNode(node) {
   if (!node) return '';
   switch (node.type) {
-    case 'paragraph':
-      return serializeInlineNodes(node.content || []);
+    case 'paragraph': {
+      var pText = serializeInlineNodes(node.content || []);
+      var pAlign = node.attrs && node.attrs.textAlign;
+      if (pAlign === 'center' || pAlign === 'right' || pAlign === 'justify') {
+        return '<p class="cme-align-' + pAlign + '">' + pText + '</p>';
+      }
+      return pText;
+    }
     case 'heading': {
       var lv = Math.min(Math.max(Number((node.attrs && node.attrs.level) || 1), 1), 6);
-      return '#'.repeat(lv) + ' ' + serializeInlineNodes(node.content || []);
+      var hText = serializeInlineNodes(node.content || []);
+      var hAlign = node.attrs && node.attrs.textAlign;
+      if (hAlign === 'center' || hAlign === 'right' || hAlign === 'justify') {
+        return '<h' + lv + ' class="cme-align-' + hAlign + '">' + hText + '</h' + lv + '>';
+      }
+      return '#'.repeat(lv) + ' ' + hText;
     }
     case 'horizontalRule':
       return '---';
@@ -780,11 +899,15 @@ function serializeBlockNode(node) {
     case 'videoEmbed': {
       var url = String((node.attrs && node.attrs.url) || '').trim();
       var title = String((node.attrs && node.attrs.title) || '').trim();
+      var poster = String((node.attrs && node.attrs.poster) || '').trim();
       if (mdMedia && typeof mdMedia.formatVideoDirective === 'function') {
-        var formatted = mdMedia.formatVideoDirective(url, title);
+        var formatted = mdMedia.formatVideoDirective(url, title, poster);
         if (formatted) return formatted;
       }
-      return title ? '@[video](' + url + ' "' + title + '")' : '@[video](' + url + ')';
+      var fallbackDir = '@[video](' + url;
+      if (title) fallbackDir += ' "' + title + '"';
+      if (poster) fallbackDir += ' poster="' + poster + '"';
+      return fallbackDir + ')';
     }
     case 'footnoteDef': {
       var fid = String((node.attrs && node.attrs.id) || '1');
@@ -823,15 +946,50 @@ function serializeBlockNode(node) {
       }).join('\n');
     }
     case 'table': {
-      var rows = (node.content || []).map(function (row) {
+      var rawRows = node.content || [];
+      if (!rawRows.length) return '';
+      var hasMergedCells = rawRows.some(function (row) {
+        return (row.content || []).some(function (cell) {
+          var a = cell && cell.attrs;
+          return a && ((a.colspan && a.colspan > 1) || (a.rowspan && a.rowspan > 1));
+        });
+      });
+      if (hasMergedCells) {
+        var htmlRows = rawRows.map(function (row) {
+          var htmlCells = (row.content || []).map(function (cell) {
+            var tag = cell.type === 'tableHeader' ? 'th' : 'td';
+            var attrs = [];
+            if (cell.attrs && cell.attrs.colspan > 1) attrs.push('colspan="' + cell.attrs.colspan + '"');
+            if (cell.attrs && cell.attrs.rowspan > 1) attrs.push('rowspan="' + cell.attrs.rowspan + '"');
+            var al = cell.attrs && cell.attrs.textAlign;
+            if (al === 'center' || al === 'right' || al === 'justify') attrs.push('class="cme-align-' + al + '"');
+            var inner = (cell.content || []).map(serializeBlockNode).join(' ');
+            return '<' + tag + (attrs.length ? ' ' + attrs.join(' ') : '') + '>' + inner + '</' + tag + '>';
+          }).join('');
+          return '<tr>' + htmlCells + '</tr>';
+        }).join('');
+        return '<table>' + htmlRows + '</table>';
+      }
+      var rows = rawRows.map(function (row) {
         return (row.content || []).map(function (cell) {
           return (cell.content || []).map(serializeBlockNode).join(' ').replace(/\|/g, '\\|');
         });
       });
-      if (!rows.length) return '';
       var cols = rows[0].length || 1;
       var sep = [];
-      for (var c = 0; c < cols; c++) sep.push('---');
+      for (var c = 0; c < cols; c++) {
+        var colAlign = null;
+        for (var ri = 0; ri < rawRows.length; ri++) {
+          var targetCell = rawRows[ri].content && rawRows[ri].content[c];
+          if (targetCell && targetCell.attrs && targetCell.attrs.textAlign) {
+            colAlign = targetCell.attrs.textAlign;
+            break;
+          }
+        }
+        if (colAlign === 'center') sep.push(':---:');
+        else if (colAlign === 'right') sep.push('---:');
+        else sep.push('---');
+      }
       var outRows = ['| ' + rows[0].join(' | ') + ' |', '| ' + sep.join(' | ') + ' |'];
       for (var r = 1; r < rows.length; r++) {
         var padded = rows[r].slice();

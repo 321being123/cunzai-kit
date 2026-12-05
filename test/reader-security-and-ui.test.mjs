@@ -102,3 +102,62 @@ test('公式 MathML 零内联样式 + 自定义 Callout 标签 + GFM 表格加�
   assert.equal(count, 2);
   assert.equal(DEFAULT_CALLOUT_LABELS.TIP.cls, 'is-tip');
 });
+
+test('阅读端支持字体颜色与高亮底色类渲染且严格保持零内联 style', async () => {
+  const dom = createDom();
+  const el = dom.window.document.getElementById('content');
+  const md = '<span class="cme-fg-df2a3f" style="color:red" onclick="alert(1)">红字</span> <mark class="cme-bg-d9ecff">蓝底</mark> <span class="cme-fg-grad-sunset">渐变</span>';
+  await renderMarkdownSafe(el, md, { renderMathML });
+  assert.ok(!/\bstyle\s*=/i.test(el.innerHTML), '阅读端必须彻底剥离内联 style 属性');
+  assert.ok(!/\bonclick\s*=/i.test(el.innerHTML), '阅读端必须彻底剥离 onclick');
+  assert.ok(el.querySelector('span.cme-fg-df2a3f'), '应保留白名单字体颜色类');
+  assert.ok(el.querySelector('mark.cme-bg-d9ecff'), '应保留白名单高亮底色类');
+  assert.ok(el.querySelector('span.cme-fg-grad-sunset'), '应保留渐变字体类');
+});
+
+test('阅读端渲染视频封面图（显式 poster / YouTube 默认封面 / 异步解析钩子）且零内联样式不误触灯箱', async () => {
+  const dom = createDom();
+  const el = dom.window.document.getElementById('content');
+  const md = [
+    '@[video](https://www.bilibili.com/video/BV1bvMHz7EVJ/ "显式封面B站" poster="https://cdn.example.com/explicit.jpg")',
+    '@[video](https://youtu.be/dQw4w9WgXcQ "YouTube视频")',
+    '@[video](https://www.bilibili.com/video/BV1xx411c7mD/ "异步解析封面B站")',
+  ].join('\n\n');
+
+  await renderMarkdownSafe(el, md, {
+    renderMathML,
+    async onResolveVideoPoster(media) {
+      if (media.videoId === 'BV1xx411c7mD') {
+        return { poster: 'https://cdn.example.com/async-bili.jpg' };
+      }
+      return null;
+    },
+  });
+  await new Promise((r) => setTimeout(r, 10));
+
+  const imgs = Array.from(el.querySelectorAll('img.md-video-poster'));
+  assert.equal(imgs.length, 3, '3个视频卡片均应显示封面图像');
+  assert.equal(imgs[0].getAttribute('src'), 'https://cdn.example.com/explicit.jpg');
+  assert.equal(imgs[0].getAttribute('referrerpolicy'), 'no-referrer');
+  assert.equal(imgs[1].getAttribute('src'), 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+  assert.equal(imgs[2].getAttribute('src'), 'https://cdn.example.com/async-bili.jpg');
+  assert.ok(!/\bstyle\s*=/i.test(el.innerHTML), '封面图输出不应含内联 style');
+  assert.ok(!/\bonerror\s*=/i.test(el.innerHTML), '封面图输出不应含内联 onerror');
+
+  // 点击视频封面不应触发普通图片灯箱
+  imgs[0].click();
+  assert.equal(dom.window.document.querySelector('.md-lightbox'), null, '点击视频封面不应误弹图片灯箱');
+});
+
+test('阅读端渲染对齐段落/标题且内部 Markdown 加粗与公式正常解析、零内联 style', async () => {
+  const dom = createDom();
+  const el = dom.window.document.getElementById('content');
+  const md = '<p class="cme-align-center">**居中加粗** 与 $E=mc^2$</p>\n\n<h2 class="cme-align-right">右对齐章节</h2>';
+  await renderMarkdownSafe(el, md, { renderMathML });
+  assert.ok(!/\bstyle\s*=/i.test(el.innerHTML), '对齐渲染不应含内联 style');
+  const p = el.querySelector('p.cme-align-center');
+  assert.ok(p, '应渲染居中段落');
+  assert.ok(p.innerHTML.includes('<strong>居中加粗</strong>'), '居中段落内 Markdown 加粗应正常解析');
+  assert.ok(p.innerHTML.includes('<math'), '居中段落内行内公式应正常渲染');
+  assert.ok(el.querySelector('h2.cme-align-right'), '应渲染右对齐标题');
+});

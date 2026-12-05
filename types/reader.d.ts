@@ -1,3 +1,5 @@
+import type { ParsedVideoMedia } from './core.js';
+
 export interface CalloutMeta {
   cls: string;
   label: string;
@@ -6,11 +8,14 @@ export interface CalloutMeta {
 export type CalloutLabelMap = Partial<Record<'TIP' | 'NOTE' | 'IMPORTANT' | 'WARNING' | 'CAUTION', string | Partial<CalloutMeta>>>;
 
 export type RenderMathMLFn = (tex: string, displayMode?: boolean) => string;
+export type ResolveVideoPosterResult = { poster?: string; posterUrl?: string; cover?: string } | string | null | undefined;
+export type ResolveVideoPosterFn = (media: ParsedVideoMedia) => Promise<ResolveVideoPosterResult> | ResolveVideoPosterResult;
 
 export interface ReaderRenderOptions {
   onUpdate?: (el: HTMLElement) => void;
   calloutLabels?: CalloutLabelMap;
   renderMathML?: RenderMathMLFn | null;
+  onResolveVideoPoster?: ResolveVideoPosterFn | null;
   addContentClass?: boolean;
 }
 
@@ -25,7 +30,12 @@ export interface PrintArticleOptions {
 }
 
 export declare const DEFAULT_CALLOUT_LABELS: Record<'TIP' | 'NOTE' | 'IMPORTANT' | 'WARNING' | 'CAUTION', CalloutMeta>;
-export declare function configureMarkdownReader(opts: { calloutLabels?: CalloutLabelMap; renderMathML?: RenderMathMLFn | null }): void;
+export declare function configureMarkdownReader(opts: {
+  calloutLabels?: CalloutLabelMap;
+  renderMathML?: RenderMathMLFn | null;
+  onResolveVideoPoster?: ResolveVideoPosterFn | null;
+  resolveVideoPoster?: ResolveVideoPosterFn | null;
+}): void;
 export declare function normalizeInlineEmphasis(md: string): string;
 export declare function sanitizedMarkdown(md: string, opts?: ReaderRenderOptions): string;
 export declare function renderMarkdownSafe(el: HTMLElement, md: string, opts?: ReaderRenderOptions): Promise<HTMLElement | void>;

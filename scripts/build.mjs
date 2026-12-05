@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
+import { buildColorUtilityCss } from '../src/core/colors.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -106,13 +107,14 @@ async function build() {
     }),
   ]);
 
-  // 4. 独立 CSS（带自动生成警示头）
-  for (const [srcRel, outRel] of [
-    ['src/reader/reader.css', 'css/reader.css'],
-    ['src/editor/editor.css', 'css/editor.css'],
+  // 4. 独立 CSS（带自动生成警示头 + 预设色板零内联工具类）
+  for (const [srcRel, outRel, cssKind] of [
+    ['src/reader/reader.css', 'css/reader.css', 'reader'],
+    ['src/editor/editor.css', 'css/editor.css', 'editor'],
   ]) {
     const rawCss = fs.readFileSync(path.join(ROOT, srcRel), 'utf8');
-    fs.writeFileSync(path.join(DIST, outRel), BANNER_CSS + rawCss, 'utf8');
+    const colorCss = buildColorUtilityCss(cssKind);
+    fs.writeFileSync(path.join(DIST, outRel), BANNER_CSS + rawCss + colorCss, 'utf8');
   }
 
   // 5. 开源许可声明

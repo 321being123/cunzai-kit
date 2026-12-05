@@ -15,6 +15,10 @@ export const MarkdownEditor = forwardRef(function MarkdownEditor(props, ref) {
     contentClassName,
     labels,
     calloutLabels,
+    toolbar,
+    theme,
+    exportFileName,
+    printTitle,
     uiAdapter,
     renderMathML,
     onChange,
@@ -23,6 +27,9 @@ export const MarkdownEditor = forwardRef(function MarkdownEditor(props, ref) {
     onUploadImage,
     onUploadRemoteImage,
     onResolveShortVideoUrl,
+    onResolveVideoPoster,
+    onExportMarkdown,
+    onPrint,
     onNotify,
   } = props;
 
@@ -38,6 +45,9 @@ export const MarkdownEditor = forwardRef(function MarkdownEditor(props, ref) {
     onUploadImage,
     onUploadRemoteImage,
     onResolveShortVideoUrl,
+    onResolveVideoPoster,
+    onExportMarkdown,
+    onPrint,
     onNotify,
   };
 
@@ -55,6 +65,10 @@ export const MarkdownEditor = forwardRef(function MarkdownEditor(props, ref) {
       contentClassName,
       labels,
       calloutLabels,
+      toolbar,
+      theme,
+      exportFileName,
+      printTitle,
       uiAdapter,
       renderMathML,
       value: initialText,
@@ -78,6 +92,9 @@ export const MarkdownEditor = forwardRef(function MarkdownEditor(props, ref) {
       onUploadImage: onUploadImage ? (file) => callbacksRef.current.onUploadImage(file) : undefined,
       onUploadRemoteImage: onUploadRemoteImage ? (url) => callbacksRef.current.onUploadRemoteImage(url) : undefined,
       onResolveShortVideoUrl: onResolveShortVideoUrl ? (url) => callbacksRef.current.onResolveShortVideoUrl(url) : undefined,
+      onResolveVideoPoster: onResolveVideoPoster ? (media) => callbacksRef.current.onResolveVideoPoster(media) : undefined,
+      onExportMarkdown: onExportMarkdown ? (md) => callbacksRef.current.onExportMarkdown(md) : undefined,
+      onPrint: onPrint ? (md) => callbacksRef.current.onPrint(md) : undefined,
       onNotify(msg) {
         if (typeof callbacksRef.current.onNotify === 'function') {
           callbacksRef.current.onNotify(msg);
@@ -140,6 +157,7 @@ export function MarkdownReader(props) {
     className,
     calloutLabels,
     renderMathML,
+    onResolveVideoPoster,
     onUpdate,
   } = props;
   const containerRef = useRef(null);
@@ -149,9 +167,10 @@ export function MarkdownReader(props) {
     renderMarkdownSafe(containerRef.current, markdown || '', {
       calloutLabels,
       renderMathML,
+      onResolveVideoPoster,
       onUpdate,
     });
-  }, [markdown, calloutLabels, renderMathML, onUpdate]);
+  }, [markdown, calloutLabels, renderMathML, onResolveVideoPoster, onUpdate]);
 
   return React.createElement('div', {
     ref: containerRef,

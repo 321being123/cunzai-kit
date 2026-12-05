@@ -17,16 +17,37 @@ const opts: MarkdownEditorOptions = {
   value: '# Hello',
   labels: { calloutToolbarTitle: '提示块' },
   calloutLabels: { TIP: '💡 要点' },
+  toolbar: {
+    showModeSwitch: false,
+    showExport: false,
+    showPrint: false,
+    hideActions: ['source', 'printPdf'],
+  },
+  theme: {
+    primary: '#16a34a',
+    activeColor: '#16a34a',
+    activeBg: '#f0fdf4',
+    activeBorder: '#bbf7d0',
+    hoverColor: '#15803d',
+    quoteBorder: '#86efac',
+    quoteBg: '#f0fdf4',
+  },
+  exportFileName: 'note.md',
+  printTitle: '打印标题',
   uiAdapter: {
     openModal: async () => true,
     prompt: async () => 'x',
     notify: () => {},
   },
   onUploadImage: async () => ({ url: 'https://cdn.example.com/a.webp' }),
+  onResolveVideoPoster: async (media) => ({ poster: media.defaultPosterUrl || 'https://cdn.example.com/p.jpg' }),
+  onExportMarkdown: () => {},
+  onPrint: () => {},
 };
 
 const reactProps: MarkdownEditorProps = {
   value: '# Doc',
+  toolbar: { showModeSwitch: false, showExport: false, showPrint: false },
   onChange: (_val, meta) => {
     const _seq: number = meta.seq;
     void _seq;

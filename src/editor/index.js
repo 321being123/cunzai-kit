@@ -4,7 +4,16 @@
 import { TiptapVendor, resolveGlobalRenderMathML } from './tiptap-vendor.js';
 import { MdMedia } from '../core/media.js';
 import { MdRoundtrip } from '../core/roundtrip.js';
-import { renderMarkdownSafe } from '../reader/index.js';
+import {
+  DEFAULT_TEXT_COLOR_ID,
+  DEFAULT_HIGHLIGHT_COLOR_ID,
+  GRAY_COLOR_SWATCHES,
+  STANDARD_COLOR_ROWS,
+  GRADIENT_COLOR_SWATCHES,
+  getColorSwatch,
+  normalizeColorId,
+} from '../core/colors.js';
+import { renderMarkdownSafe, printMarkdownArticle } from '../reader/index.js';
 import { defaultOpenModal, defaultPrompt, defaultNotify } from './default-modal.js';
 
 function escapeHtml(str) {
@@ -29,9 +38,14 @@ export const SE_ICONS = {
   bold: svgIcon('<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>'),
   italic: svgIcon('<line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/>'),
   strike: svgIcon('<path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/>'),
-  highlight: svgIcon('<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>'),
+  textColor: svgIcon('<path d="M6 17 12 4l6 13"/><path d="M8.5 12h7"/>'),
+  highlight: svgIcon('<path d="m9 11-5 5v2.5h7.5l3-3"/><path d="m20.5 10.5-4.2-4.2a1.8 1.8 0 0 0-2.5 0L8.8 11.3a1.8 1.8 0 0 0 0 2.5l4.2 4.2a1.8 1.8 0 0 0 2.5 0l5-5a1.8 1.8 0 0 0 0-2.5Z"/>'),
   inlineCode: svgIcon('<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>'),
   bullet: svgIcon('<line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/>'),
+  alignLeft: svgIcon('<line x1="3" x2="21" y1="6" y2="6"/><line x1="3" x2="15" y1="12" y2="12"/><line x1="3" x2="18" y1="18" y2="18"/>'),
+  alignCenter: svgIcon('<line x1="3" x2="21" y1="6" y2="6"/><line x1="6" x2="18" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/>'),
+  alignRight: svgIcon('<line x1="3" x2="21" y1="6" y2="6"/><line x1="9" x2="21" y1="12" y2="12"/><line x1="6" x2="21" y1="18" y2="18"/>'),
+  alignJustify: svgIcon('<line x1="3" x2="21" y1="6" y2="6"/><line x1="3" x2="21" y1="12" y2="12"/><line x1="3" x2="21" y1="18" y2="18"/>'),
   ordered: svgIcon('<line x1="10" x2="21" y1="6" y2="6"/><line x1="10" x2="21" y1="12" y2="12"/><line x1="10" x2="21" y1="18" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>'),
   task: svgIcon('<rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>'),
   quote: svgIcon('<path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/>'),
@@ -45,7 +59,42 @@ export const SE_ICONS = {
   code: svgIcon('<path d="M10 9.5 8 12l2 2.5"/><path d="m14 9.5 2 2.5-2 2.5"/><rect width="18" height="18" x="3" y="3" rx="2"/>'),
   hr: svgIcon('<line x1="5" x2="19" y1="12" y2="12"/>'),
   help: svgIcon('<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>'),
+  chevronDown: svgIcon('<path d="m6 9 6 6 6-6"/>'),
+  check: svgIcon('<polyline points="20 6 9 17 4 12"/>'),
+  modeWysiwyg: svgIcon('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'),
+  modeSplit: svgIcon('<rect width="18" height="18" x="3" y="3" rx="2"/><line x1="12" x2="12" y1="3" y2="21"/>'),
+  modeSource: svgIcon('<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="m10 13-2 2 2 2"/><path d="m14 17 2-2-2-2"/>'),
+  exportMd: svgIcon('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>'),
+  printPdf: svgIcon('<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>'),
+  moreHorizontal: svgIcon('<circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none"/>'),
+  plus: svgIcon('<line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/>'),
+  tblRowAbove: svgIcon('<rect x="3" y="12" width="18" height="8" rx="1.5"/><path d="M12 3v6"/><path d="M9 6h6"/>'),
+  tblRowBelow: svgIcon('<rect x="3" y="4" width="18" height="8" rx="1.5"/><path d="M12 15v6"/><path d="M9 18h6"/>'),
+  tblDelRow: svgIcon('<rect x="3" y="4" width="18" height="6" rx="1"/><path d="m9 14 6 6"/><path d="m15 14-6 6"/>'),
+  tblColLeft: svgIcon('<rect x="12" y="3" width="8" height="18" rx="1.5"/><path d="M6 9v6"/><path d="M3 12h6"/>'),
+  tblColRight: svgIcon('<rect x="4" y="3" width="8" height="18" rx="1.5"/><path d="M18 9v6"/><path d="M15 12h6"/>'),
+  tblDelCol: svgIcon('<rect x="4" y="3" width="6" height="18" rx="1"/><path d="m14 9 6 6"/><path d="m20 9-6 6"/>'),
+  tblHeaderRow: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" x2="21" y1="10" y2="10"/><line x1="8" x2="16" y1="7" y2="7"/>'),
+  tblMergeSplit: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 4v16"/><path d="M9 12h6"/>'),
+  trash: svgIcon('<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
 };
+
+export const HEADING_OPTIONS = [
+  { level: 0, cmd: 'paragraph', label: '正文', shortcut: 'Alt Ctrl 0' },
+  { level: 1, cmd: 'h1', label: '标题1', shortcut: 'Alt Ctrl 1' },
+  { level: 2, cmd: 'h2', label: '标题2', shortcut: 'Alt Ctrl 2' },
+  { level: 3, cmd: 'h3', label: '标题3', shortcut: 'Alt Ctrl 3' },
+  { level: 4, cmd: 'h4', label: '标题4', shortcut: 'Alt Ctrl 4' },
+  { level: 5, cmd: 'h5', label: '标题5', shortcut: 'Alt Ctrl 5' },
+  { level: 6, cmd: 'h6', label: '标题6', shortcut: 'Alt Ctrl 6' },
+];
+
+export const ALIGN_OPTIONS = [
+  { value: 'left', icon: 'alignLeft', label: '左对齐' },
+  { value: 'center', icon: 'alignCenter', label: '居中对齐' },
+  { value: 'right', icon: 'alignRight', label: '右对齐' },
+  { value: 'justify', icon: 'alignJustify', label: '两端对齐' },
+];
 
 export const DEFAULT_EDITOR_LABELS = {
   placeholder: '开始写作… 输入 / 唤出指令菜单，支持直接粘贴图片与 B站视频链接',
@@ -134,8 +183,376 @@ export function compressImageForUpload(file) {
 }
 
 function buildCustomExtensions(vendor, ctxOpts) {
-  const { Node, Extension, mergeAttributes } = vendor;
-  const { openPrompt, renderMathML, contentClassName, calloutLabels } = ctxOpts;
+  const { Node, Mark, Extension, Highlight, Plugin, PluginKey, mergeAttributes } = vendor;
+  const { openPrompt, renderMathML, contentClassName, calloutLabels, onResolveVideoPoster, pendingTypingColors, pendingInlineFormats, pendingColorMetaKey, isSuppressingChange, isComposingNow } = ctxOpts;
+
+  const TextColorMark = Mark.create({
+    name: 'textColor',
+    inclusive: true,
+    excludes: 'textColor',
+    addAttributes() {
+      return {
+        color: {
+          default: null,
+          parseHTML(element) {
+            const attr = element.getAttribute('data-cme-fg');
+            if (attr) return normalizeColorId(attr);
+            const cls = (element.getAttribute('class') || '').match(/\bcme-fg-([a-z0-9-]+)\b/i);
+            return cls ? normalizeColorId(cls[1]) : null;
+          },
+          renderHTML(attrs) {
+            const id = normalizeColorId(attrs.color);
+            if (!id) return {};
+            return { class: 'cme-fg-' + id, 'data-cme-fg': id };
+          },
+        },
+      };
+    },
+    parseHTML() {
+      return [
+        { tag: 'span[data-cme-fg]' },
+        {
+          tag: 'span[class]',
+          getAttrs(element) {
+            const cls = (element.getAttribute('class') || '').match(/\bcme-fg-([a-z0-9-]+)\b/i);
+            const id = cls ? normalizeColorId(cls[1]) : null;
+            return id ? { color: id } : false;
+          },
+        },
+      ];
+    },
+    renderHTML({ HTMLAttributes }) {
+      return ['span', mergeAttributes(HTMLAttributes), 0];
+    },
+    addCommands() {
+      return {
+        setTextColor: (colorId) => ({ commands }) => {
+          const id = normalizeColorId(colorId);
+          if (!id) return commands.unsetMark(this.name);
+          return commands.setMark(this.name, { color: id });
+        },
+        unsetTextColor: () => ({ commands }) => commands.unsetMark(this.name),
+      };
+    },
+  });
+
+  const CmeHighlightMark = Highlight.extend({
+    inclusive: true,
+    excludes: 'highlight',
+    addAttributes() {
+      return {
+        color: {
+          default: null,
+          parseHTML(element) {
+            const attr = element.getAttribute('data-cme-bg');
+            if (attr) return normalizeColorId(attr);
+            const cls = (element.getAttribute('class') || '').match(/\bcme-bg-([a-z0-9-]+)\b/i);
+            return cls ? normalizeColorId(cls[1]) : null;
+          },
+          renderHTML(attrs) {
+            const id = normalizeColorId(attrs.color);
+            if (!id) return { class: 'md-mark' };
+            return { class: 'md-mark cme-bg-' + id, 'data-cme-bg': id };
+          },
+        },
+      };
+    },
+    renderHTML({ HTMLAttributes }) {
+      return ['mark', mergeAttributes(this.options.HTMLAttributes, HTMLAttributes), 0];
+    },
+  }).configure({ multicolor: true });
+
+  const TextAlignExtension = Extension.create({
+    name: 'cmeTextAlign',
+    addGlobalAttributes() {
+      return [{
+        types: ['paragraph', 'heading', 'tableCell', 'tableHeader'],
+        attributes: {
+          textAlign: {
+            default: null,
+            parseHTML(element) {
+              const attr = (element.getAttribute('data-cme-align') || '').toLowerCase();
+              if (attr === 'center' || attr === 'right' || attr === 'justify') return attr;
+              const cls = (element.getAttribute('class') || '').match(/\bcme-align-(center|right|justify)\b/i);
+              return cls ? cls[1].toLowerCase() : null;
+            },
+            renderHTML(attrs) {
+              const al = attrs && attrs.textAlign;
+              if (al !== 'center' && al !== 'right' && al !== 'justify') return {};
+              return { class: 'cme-align-' + al, 'data-cme-align': al };
+            },
+          },
+        },
+      }];
+    },
+    addCommands() {
+      return {
+        setTextAlign: (alignment) => ({ tr, state, dispatch }) => {
+          const val = (alignment === 'center' || alignment === 'right' || alignment === 'justify') ? alignment : null;
+          const { from, to } = state.selection;
+          let changed = false;
+          state.doc.nodesBetween(from, to, (node, pos) => {
+            if (node.type.name === 'paragraph' || node.type.name === 'heading') {
+              const cur = node.attrs.textAlign || null;
+              if (cur !== val) {
+                if (dispatch) {
+                  tr.setNodeMarkup(pos, undefined, Object.assign({}, node.attrs, { textAlign: val, cleanHash: null }));
+                }
+                changed = true;
+              }
+            }
+          });
+          return changed || true;
+        },
+        setTableColumnAlign: (alignment) => ({ tr, state, dispatch }) => {
+          const val = (alignment === 'center' || alignment === 'right') ? alignment : null;
+          const $from = state.selection.$from;
+          let tableDepth = -1;
+          let rowDepth = -1;
+          let cellDepth = -1;
+          for (let d = $from.depth; d >= 0; d -= 1) {
+            const name = $from.node(d).type.name;
+            if (cellDepth < 0 && (name === 'tableCell' || name === 'tableHeader')) cellDepth = d;
+            if (rowDepth < 0 && name === 'tableRow') rowDepth = d;
+            if (name === 'table') { tableDepth = d; break; }
+          }
+          if (tableDepth < 0 || rowDepth < 0 || cellDepth < 0) return false;
+          const curRow = $from.node(rowDepth);
+          const cellIndexInRow = $from.index(rowDepth);
+          let targetCol = 0;
+          for (let i = 0; i < cellIndexInRow; i += 1) {
+            targetCol += (curRow.child(i).attrs && curRow.child(i).attrs.colspan) || 1;
+          }
+          const tableNode = $from.node(tableDepth);
+          const tablePos = $from.before(tableDepth);
+          if (dispatch) {
+            let rowPos = tablePos + 1;
+            for (let r = 0; r < tableNode.childCount; r += 1) {
+              const row = tableNode.child(r);
+              let colCursor = 0;
+              let cPos = rowPos + 1;
+              for (let c = 0; c < row.childCount; c += 1) {
+                const cell = row.child(c);
+                const span = (cell.attrs && cell.attrs.colspan) || 1;
+                if (colCursor <= targetCol && targetCol < colCursor + span) {
+                  tr.setNodeMarkup(cPos, undefined, Object.assign({}, cell.attrs, { textAlign: val }));
+                  break;
+                }
+                colCursor += span;
+                cPos += cell.nodeSize;
+              }
+              rowPos += row.nodeSize;
+            }
+            tr.setNodeMarkup(tablePos, undefined, Object.assign({}, tableNode.attrs, { cleanHash: null }));
+          }
+          return true;
+        },
+      };
+    },
+  });
+
+  const INLINE_FORMAT_KEYS = ['bold', 'italic', 'strike', 'code'];
+
+  // 兜底空选区选色与行内格式（加粗/斜体/删除线/行内代码）开关后的英文直输与中文 IME 上屏
+  const PendingColorTypingExtension = Extension.create({
+    name: 'cmePendingColorTyping',
+    addProseMirrorPlugins() {
+      const pluginKey = new PluginKey('cmePendingColorTyping');
+      return [
+        new Plugin({
+          key: pluginKey,
+          appendTransaction(transactions, oldState, newState) {
+            if (!pendingTypingColors && !pendingInlineFormats) return null;
+            const hasPendingText = pendingTypingColors && pendingTypingColors.text !== undefined;
+            const hasPendingHl = pendingTypingColors && pendingTypingColors.highlight !== undefined;
+            const activeFormatKeys = pendingInlineFormats
+              ? INLINE_FORMAT_KEYS.filter((k) => pendingInlineFormats[k] !== undefined)
+              : [];
+            if (!hasPendingText && !hasPendingHl && !activeFormatKeys.length) return null;
+            if (typeof isSuppressingChange === 'function' && isSuppressingChange()) {
+              if (pendingTypingColors) {
+                pendingTypingColors.text = undefined;
+                pendingTypingColors.highlight = undefined;
+                pendingTypingColors.used = false;
+              }
+              if (pendingInlineFormats) {
+                INLINE_FORMAT_KEYS.forEach((k) => { pendingInlineFormats[k] = undefined; });
+              }
+              return null;
+            }
+            if (typeof isComposingNow === 'function' && isComposingNow()) {
+              return null;
+            }
+            if (transactions.every((t) => t.getMeta(pendingColorMetaKey))) return null;
+
+            const docChanged = transactions.some((t) => t.docChanged);
+            const textColorType = newState.schema.marks.textColor;
+            const highlightType = newState.schema.marks.highlight;
+
+            function buildDesiredStoredMarks(baseMarks) {
+              let marks = Array.isArray(baseMarks) ? baseMarks.slice() : [];
+              if (hasPendingText && textColorType) {
+                marks = marks.filter((m) => m.type !== textColorType);
+                if (pendingTypingColors.text !== 'clear') {
+                  marks.push(textColorType.create({ color: pendingTypingColors.text }));
+                }
+              }
+              if (hasPendingHl && highlightType) {
+                marks = marks.filter((m) => m.type !== highlightType);
+                if (pendingTypingColors.highlight !== 'clear') {
+                  marks.push(highlightType.create({ color: pendingTypingColors.highlight }));
+                }
+              }
+              for (const fk of activeFormatKeys) {
+                const mType = newState.schema.marks[fk];
+                if (!mType) continue;
+                marks = marks.filter((m) => m.type !== mType);
+                if (pendingInlineFormats[fk] === 'on') {
+                  marks.push(mType.create());
+                }
+              }
+              return marks;
+            }
+
+            function needsStoredMarksSync(stateObj) {
+              if (!stateObj.selection.empty) return false;
+              const curStored = stateObj.storedMarks;
+              const refMarks = curStored || stateObj.selection.$from.marks();
+              const needText = hasPendingText && textColorType && (
+                pendingTypingColors.text === 'clear'
+                  ? refMarks.some((m) => m.type === textColorType)
+                  : !refMarks.some((m) => m.type === textColorType && m.attrs.color === pendingTypingColors.text)
+              );
+              const needHl = hasPendingHl && highlightType && (
+                pendingTypingColors.highlight === 'clear'
+                  ? refMarks.some((m) => m.type === highlightType)
+                  : !refMarks.some((m) => m.type === highlightType && m.attrs.color === pendingTypingColors.highlight)
+              );
+              let needFmt = false;
+              for (const fk of activeFormatKeys) {
+                const mType = stateObj.schema.marks[fk];
+                if (!mType) continue;
+                const hasMark = refMarks.some((m) => m.type === mType);
+                if ((pendingInlineFormats[fk] === 'on' && !hasMark) || (pendingInlineFormats[fk] === 'off' && hasMark)) {
+                  needFmt = true;
+                  break;
+                }
+              }
+              return !!(needText || needHl || needFmt);
+            }
+
+            if (!docChanged) {
+              // 光标主动跳到别处时，清除加粗/斜体等行内格式待命态（字体颜色/底色继续保持直到用户主动切回默认）
+              if (!newState.selection.eq(oldState.selection) && pendingInlineFormats && activeFormatKeys.length) {
+                INLINE_FORMAT_KEYS.forEach((k) => { pendingInlineFormats[k] = undefined; });
+                activeFormatKeys.length = 0;
+              }
+              if (needsStoredMarksSync(newState)) {
+                const base = newState.storedMarks || newState.selection.$from.marks();
+                return newState.tr.setStoredMarks(buildDesiredStoredMarks(base)).setMeta(pendingColorMetaKey, true);
+              }
+              return null;
+            }
+
+            // 文档变更：给新插入的文本区间补齐待命颜色与行内格式（兼容英文直输与中文 IME 组合上屏）
+            const ranges = [];
+            for (let ti = 0; ti < transactions.length; ti += 1) {
+              const t = transactions[ti];
+              if (!t.docChanged) continue;
+              for (let si = 0; si < t.steps.length; si += 1) {
+                const map = t.mapping.maps[si];
+                if (!map) continue;
+                map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+                  if (newEnd <= newStart) return;
+                  let mappedFrom = newStart;
+                  let mappedTo = newEnd;
+                  for (let restSi = si + 1; restSi < t.mapping.maps.length; restSi += 1) {
+                    mappedFrom = t.mapping.maps[restSi].map(mappedFrom, -1);
+                    mappedTo = t.mapping.maps[restSi].map(mappedTo, 1);
+                  }
+                  for (let restTi = ti + 1; restTi < transactions.length; restTi += 1) {
+                    mappedFrom = transactions[restTi].mapping.map(mappedFrom, -1);
+                    mappedTo = transactions[restTi].mapping.map(mappedTo, 1);
+                  }
+                  if (mappedTo > mappedFrom) {
+                    ranges.push([mappedFrom, mappedTo]);
+                  }
+                });
+              }
+            }
+
+            const tr = newState.tr;
+            let modified = false;
+            let touchedText = false;
+            const maxPos = newState.doc.content.size;
+
+            for (const [rawFrom, rawTo] of ranges) {
+              const from = Math.max(0, Math.min(rawFrom, maxPos));
+              const to = Math.max(from, Math.min(rawTo, maxPos));
+              if (to <= from) continue;
+
+              newState.doc.nodesBetween(from, to, (node, pos) => {
+                if (!node.isText) return;
+                touchedText = true;
+                const segFrom = Math.max(from, pos);
+                const segTo = Math.min(to, pos + node.nodeSize);
+                if (segTo <= segFrom) return;
+                if (hasPendingText && textColorType) {
+                  if (pendingTypingColors.text === 'clear') {
+                    if (node.marks.some((m) => m.type === textColorType)) {
+                      tr.removeMark(segFrom, segTo, textColorType);
+                      modified = true;
+                    }
+                  } else if (!node.marks.some((m) => m.type === textColorType && m.attrs.color === pendingTypingColors.text)) {
+                    tr.addMark(segFrom, segTo, textColorType.create({ color: pendingTypingColors.text }));
+                    modified = true;
+                  }
+                }
+                if (hasPendingHl && highlightType) {
+                  if (pendingTypingColors.highlight === 'clear') {
+                    if (node.marks.some((m) => m.type === highlightType)) {
+                      tr.removeMark(segFrom, segTo, highlightType);
+                      modified = true;
+                    }
+                  } else if (!node.marks.some((m) => m.type === highlightType && m.attrs.color === pendingTypingColors.highlight)) {
+                    tr.addMark(segFrom, segTo, highlightType.create({ color: pendingTypingColors.highlight }));
+                    modified = true;
+                  }
+                }
+                for (const fk of activeFormatKeys) {
+                  const mType = newState.schema.marks[fk];
+                  if (!mType) continue;
+                  const hasMark = node.marks.some((m) => m.type === mType);
+                  if (pendingInlineFormats[fk] === 'on' && !hasMark) {
+                    tr.addMark(segFrom, segTo, mType.create());
+                    modified = true;
+                  } else if (pendingInlineFormats[fk] === 'off' && hasMark) {
+                    tr.removeMark(segFrom, segTo, mType);
+                    modified = true;
+                  }
+                }
+              });
+            }
+
+            if (touchedText && pendingTypingColors) {
+              pendingTypingColors.used = true;
+            }
+
+            // 即使本次变更未直接生成新文本（如按 Enter 换行创建空段落），仍保持 storedMarks
+            if (needsStoredMarksSync(newState) || (modified && newState.selection.empty)) {
+              const base = newState.storedMarks || newState.selection.$from.marks();
+              tr.setStoredMarks(buildDesiredStoredMarks(base));
+              modified = true;
+            }
+
+            if (!modified) return null;
+            tr.setMeta(pendingColorMetaKey, true);
+            return tr;
+          },
+        }),
+      ];
+    },
+  });
 
   const RawAnchorExtension = Extension.create({
     name: 'rawAnchor',
@@ -222,20 +639,13 @@ function buildCustomExtensions(vendor, ctxOpts) {
       return (ctx) => {
         const dom = document.createElement('div');
         dom.className = 'se-math-block';
-        const head = document.createElement('div');
-        head.className = 'se-atom-bar';
-        head.innerHTML = '<span>∑ 公式块</span>';
-        const editBtn = document.createElement('button');
-        editBtn.type = 'button';
-        editBtn.className = 'se-atom-btn';
-        editBtn.textContent = '编辑公式';
-        head.appendChild(editBtn);
         const preview = document.createElement('div');
         preview.className = 'se-math-preview';
+        preview.setAttribute('title', '点击编辑公式');
         const srcArea = document.createElement('textarea');
         srcArea.className = 'se-raw-textarea hidden';
         srcArea.rows = 3;
-        dom.appendChild(head);
+        srcArea.placeholder = '输入 LaTeX 公式…（失焦或按 Esc / Ctrl+Enter 完成）';
         dom.appendChild(preview);
         dom.appendChild(srcArea);
 
@@ -250,20 +660,38 @@ function buildCustomExtensions(vendor, ctxOpts) {
         }
         paint(ctx.node.attrs.latex);
 
-        editBtn.addEventListener('click', () => {
-          const opening = srcArea.classList.contains('hidden');
-          srcArea.classList.toggle('hidden', !opening);
-          editBtn.textContent = opening ? '完成' : '编辑公式';
-          if (opening) {
-            srcArea.focus();
-          } else if (typeof ctx.getPos === 'function') {
+        function closeEditor() {
+          if (srcArea.classList.contains('hidden')) return;
+          srcArea.classList.add('hidden');
+          dom.classList.remove('is-editing');
+          if (typeof ctx.getPos === 'function') {
             const pos = ctx.getPos();
-            if (typeof pos === 'number') {
+            const trimmed = srcArea.value.trim();
+            if (typeof pos === 'number' && trimmed !== (ctx.node.attrs.latex || '')) {
               ctx.editor.chain().command((c) => {
-                c.tr.setNodeMarkup(pos, undefined, Object.assign({}, ctx.node.attrs, { latex: srcArea.value.trim(), cleanHash: null }));
+                c.tr.setNodeMarkup(pos, undefined, Object.assign({}, ctx.node.attrs, { latex: trimmed, cleanHash: null }));
                 return true;
               }).run();
             }
+          }
+        }
+
+        preview.addEventListener('click', () => {
+          const opening = srcArea.classList.contains('hidden');
+          if (opening) {
+            srcArea.classList.remove('hidden');
+            dom.classList.add('is-editing');
+            srcArea.focus();
+          } else {
+            closeEditor();
+          }
+        });
+
+        srcArea.addEventListener('blur', closeEditor);
+        srcArea.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' || (e.key === 'Enter' && (e.ctrlKey || e.metaKey))) {
+            e.preventDefault();
+            closeEditor();
           }
         });
         srcArea.addEventListener('input', () => {
@@ -280,7 +708,10 @@ function buildCustomExtensions(vendor, ctxOpts) {
 
         return {
           dom,
-          stopEvent(ev) { return ev.target === srcArea || ev.target === editBtn; },
+          stopEvent(ev) {
+            const t = ev && ev.target;
+            return t === srcArea || (t && preview.contains(t));
+          },
           update(updated) {
             if (updated.type !== ctx.node.type) return false;
             ctx.node = updated;
@@ -379,6 +810,7 @@ function buildCustomExtensions(vendor, ctxOpts) {
       return {
         url: { default: '' },
         title: { default: '' },
+        poster: { default: '' },
         provider: { default: 'bilibili' },
         providerLabel: { default: '哔哩哔哩' },
       };
@@ -391,42 +823,151 @@ function buildCustomExtensions(vendor, ctxOpts) {
       return (ctx) => {
         const dom = document.createElement('div');
         dom.className = 'se-video-node';
-        const info = document.createElement('div');
-        info.className = 'se-video-node-info';
-        const ops = document.createElement('div');
-        ops.className = 'se-video-node-ops';
-        const rmBtn = document.createElement('button');
-        rmBtn.type = 'button';
-        rmBtn.className = 'se-atom-btn';
-        rmBtn.textContent = '移除';
-        ops.appendChild(rmBtn);
-        dom.appendChild(info);
-        dom.appendChild(ops);
 
-        function paint(attrs) {
-          const lbl = attrs.providerLabel || '外部视频';
-          const title = attrs.title || attrs.url || '';
-          info.innerHTML = '<span class="se-video-pill">' + SE_ICONS.video + ' ' + escapeHtml(lbl) + '</span>' +
-            '<strong>' + escapeHtml(title) + '</strong>' +
-            '<small>' + escapeHtml(attrs.url || '') + '</small>';
+        const stage = document.createElement('div');
+        stage.className = 'se-video-stage';
+        dom.appendChild(stage);
+
+        let isPlaying = false;
+        let resolvedPosterCache = '';
+        let resolvedUrlKey = '';
+        let resolvingPoster = false;
+
+        function mountPlayerIframe(parsed, title) {
+          dom.classList.add('is-playing');
+          dom.classList.remove('is-has-poster');
+          stage.innerHTML = '';
+          const iframe = document.createElement('iframe');
+          iframe.className = 'md-video-iframe';
+          iframe.src = parsed.embedUrl;
+          iframe.title = title;
+          iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation allow-popups');
+          iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+          iframe.setAttribute('allow', 'fullscreen; picture-in-picture; encrypted-media');
+          iframe.setAttribute('allowfullscreen', 'true');
+          iframe.setAttribute('loading', 'lazy');
+          stage.appendChild(iframe);
         }
-        paint(ctx.node.attrs);
 
-        rmBtn.addEventListener('click', () => {
-          if (typeof ctx.getPos === 'function') {
-            const pos = ctx.getPos();
-            if (typeof pos === 'number') {
-              ctx.editor.chain().focus().deleteRange({ from: pos, to: pos + ctx.node.nodeSize }).run();
-            }
+        function renderStage(attrs) {
+          const parsed = MdMedia.parseVideoUrl(attrs.url || '');
+          const provider = (parsed && parsed.provider) || attrs.provider || 'external';
+          const lbl = (parsed && parsed.providerLabel) || attrs.providerLabel || '外部视频';
+          const title = attrs.title || (lbl + '视频');
+          const canEmbed = !!(parsed && parsed.kind === 'embed' && parsed.embedUrl);
+          dom.setAttribute('data-video-provider', provider);
+
+          if (isPlaying && canEmbed) {
+            mountPlayerIframe(parsed, title);
+            return;
           }
-        });
+
+          const explicitPoster = MdMedia.sanitizePosterUrl(attrs.poster || '');
+          const effectivePoster = explicitPoster
+            || MdMedia.sanitizePosterUrl(parsed && parsed.defaultPosterUrl ? parsed.defaultPosterUrl : '')
+            || (resolvedUrlKey === (attrs.url || '') ? resolvedPosterCache : '');
+
+          if (effectivePoster) {
+            dom.classList.remove('is-playing');
+            dom.classList.add('is-has-poster');
+            stage.innerHTML = '';
+            const img = document.createElement('img');
+            img.className = 'se-video-poster';
+            img.src = effectivePoster;
+            img.alt = title;
+            img.setAttribute('loading', 'lazy');
+            img.setAttribute('referrerpolicy', 'no-referrer');
+            img.addEventListener('error', () => {
+              if (canEmbed) {
+                isPlaying = true;
+                mountPlayerIframe(parsed, title);
+              } else {
+                dom.classList.remove('is-has-poster');
+                if (img.parentNode) img.parentNode.removeChild(img);
+              }
+            }, { once: true });
+            stage.appendChild(img);
+
+            if (canEmbed) {
+              const playBtn = document.createElement('button');
+              playBtn.type = 'button';
+              playBtn.className = 'se-video-stage-play';
+              playBtn.setAttribute('data-se-video-play', '1');
+              playBtn.setAttribute('title', '播放视频');
+              playBtn.setAttribute('aria-label', '播放视频');
+              playBtn.textContent = '▶';
+              playBtn.addEventListener('click', () => {
+                isPlaying = true;
+                mountPlayerIframe(parsed, title);
+              });
+              stage.appendChild(playBtn);
+            }
+            return;
+          }
+
+          // 若无内置封面且宿主配置了异步封面解析器，先尝试获取封面，获取失败则直接显示播放界面
+          if (parsed && typeof onResolveVideoPoster === 'function' && resolvedUrlKey !== (attrs.url || '') && !resolvingPoster) {
+            const targetUrl = attrs.url || '';
+            resolvedUrlKey = targetUrl;
+            resolvingPoster = true;
+            Promise.resolve(onResolveVideoPoster(parsed)).then((res) => {
+              resolvingPoster = false;
+              if (!dom.isConnected || isPlaying || (ctx.node.attrs.url || '') !== targetUrl) return;
+              const rawP = res ? (typeof res === 'string' ? res : (res.poster || res.posterUrl || res.cover || '')) : '';
+              const cleanP = MdMedia.sanitizePosterUrl(rawP);
+              if (cleanP) {
+                resolvedPosterCache = cleanP;
+                renderStage(ctx.node.attrs);
+              } else if (canEmbed) {
+                mountPlayerIframe(parsed, title);
+              }
+            }).catch(() => {
+              resolvingPoster = false;
+              if (dom.isConnected && !isPlaying && (ctx.node.attrs.url || '') === targetUrl && canEmbed) {
+                mountPlayerIframe(parsed, title);
+              }
+            });
+            return;
+          }
+
+          // 没有封面时，直接显示视频播放界面
+          if (canEmbed) {
+            mountPlayerIframe(parsed, title);
+            return;
+          }
+
+          // 非嵌入型外链媒体（如播客链接）：精简外链跳转入口
+          dom.classList.remove('is-playing', 'is-has-poster');
+          const watchUrl = (parsed && parsed.watchUrl) || attrs.url || '';
+          stage.innerHTML =
+            '<a class="se-video-fallback-link" href="' + escapeHtml(watchUrl) + '" target="_blank" rel="noopener noreferrer">' +
+              escapeHtml(title || watchUrl) +
+            '</a>';
+        }
+
+        renderStage(ctx.node.attrs);
+
         return {
           dom,
-          stopEvent(ev) { return ev.target === rmBtn; },
+          stopEvent(ev) {
+            const t = ev && ev.target;
+            if (!t) return false;
+            return !!(t.closest && (t.closest('[data-se-video-play]') || t.closest('.se-video-fallback-link') || t.closest('iframe')));
+          },
           update(updated) {
             if (updated.type !== ctx.node.type) return false;
+            const urlChanged = updated.attrs.url !== ctx.node.attrs.url;
+            const posterChanged = updated.attrs.poster !== ctx.node.attrs.poster;
             ctx.node = updated;
-            paint(updated.attrs);
+            if (urlChanged) {
+              isPlaying = false;
+              resolvedPosterCache = '';
+              resolvedUrlKey = '';
+              resolvingPoster = false;
+            }
+            if (urlChanged || posterChanged) {
+              renderStage(updated.attrs);
+            }
             return true;
           },
         };
@@ -505,6 +1046,10 @@ function buildCustomExtensions(vendor, ctxOpts) {
   });
 
   return [
+    TextColorMark,
+    CmeHighlightMark,
+    TextAlignExtension,
+    PendingColorTypingExtension,
     RawAnchorExtension,
     MathInlineNode,
     MathBlockNode,
@@ -563,6 +1108,98 @@ export function createMarkdownEditor(hostEl, options = {}) {
   hostEl.innerHTML = '';
   hostEl.classList.add('se-host', 'se-preset-' + preset);
 
+  // 支持宿主项目按实例注入主题/选定色（CSSOM setProperty，严守 CSP 零内联 HTML style 属性）
+  const themeOpts = (opts.theme && typeof opts.theme === 'object') ? opts.theme : null;
+  if (themeOpts && hostEl.style && typeof hostEl.style.setProperty === 'function') {
+    const themeVarMap = {
+      primary: '--cme-primary',
+      primaryHover: '--cme-primary-hover',
+      primarySoft: '--cme-primary-soft',
+      primaryBorder: '--cme-primary-border',
+      primaryRing: '--cme-primary-ring',
+      activeColor: '--cme-active-color',
+      activeBg: '--cme-active-bg',
+      activeBorder: '--cme-active-border',
+      hoverColor: '--cme-hover-color',
+      hoverBg: '--cme-hover-bg',
+      quoteBorder: '--cme-quote-border',
+      quoteBg: '--cme-quote-bg',
+      quoteText: '--cme-quote-text',
+      surface: '--cme-surface',
+      surfaceSubtle: '--cme-surface-subtle',
+      border: '--cme-border',
+      text: '--cme-text',
+      heading: '--cme-heading',
+      muted: '--cme-muted',
+    };
+    Object.keys(themeVarMap).forEach((k) => {
+      const val = themeOpts[k];
+      if (typeof val === 'string' && val.trim() && !/[;{}]/.test(val)) {
+        hostEl.style.setProperty(themeVarMap[k], val.trim());
+      }
+    });
+  }
+
+  const toolbarOpts = (opts.toolbar && typeof opts.toolbar === 'object') ? opts.toolbar : {};
+  const hiddenActions = new Set(Array.isArray(toolbarOpts.hideActions) ? toolbarOpts.hideActions.map(String) : []);
+  const showMoreMenu = !hiddenActions.has('more');
+  const showModeSwitch = showMoreMenu && toolbarOpts.showModeSwitch !== false && !hiddenActions.has('modeSwitch');
+  const showExport = showMoreMenu && toolbarOpts.showExport !== false && !hiddenActions.has('export') && !hiddenActions.has('exportMd');
+  const showPrint = showMoreMenu && toolbarOpts.showPrint !== false && !hiddenActions.has('print') && !hiddenActions.has('printPdf');
+
+  const moreModeItems = showModeSwitch ? [
+    !hiddenActions.has('wysiwyg') ? { kind: 'mode', value: 'wysiwyg', icon: 'modeWysiwyg', label: '所见即所得' } : null,
+    !hiddenActions.has('split') ? { kind: 'mode', value: 'split', icon: 'modeSplit', label: '分屏预览' } : null,
+    !hiddenActions.has('source') ? { kind: 'mode', value: 'source', icon: 'modeSource', label: '纯源码' } : null,
+  ].filter(Boolean) : [];
+
+  const moreUtilityItems = [
+    showExport ? { kind: 'cmd', value: 'exportMd', icon: 'exportMd', label: '导出 .md' } : null,
+    showPrint ? { kind: 'cmd', value: 'printPdf', icon: 'printPdf', label: '打印 / PDF' } : null,
+  ].filter(Boolean);
+
+  const hasMoreItems = moreModeItems.length > 0 || moreUtilityItems.length > 0;
+  const rightToolbarHtml = hasMoreItems
+    ? '<div class="se-tb-right">' +
+        '<button type="button" class="se-tb-btn se-more-trigger" data-se-more-trigger="1" title="更多操作（模式切换 / 导出 / 打印）" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">' +
+          SE_ICONS.moreHorizontal +
+        '</button>' +
+      '</div>'
+    : '';
+
+  const showTextColor = !hiddenActions.has('textColor');
+  const showHighlight = !hiddenActions.has('highlight');
+  const showAlign = !hiddenActions.has('align');
+
+  const alignBtnHtml = showAlign
+    ? '<button type="button" class="se-tb-btn se-align-trigger" data-se-align-trigger="1" title="对齐方式" aria-label="对齐方式" aria-haspopup="menu" aria-expanded="false">' +
+        '<span class="se-align-trigger-icon" aria-hidden="true">' + SE_ICONS.alignLeft + '</span>' +
+        '<span class="se-align-trigger-caret" aria-hidden="true">' + SE_ICONS.chevronDown + '</span>' +
+      '</button>'
+    : '';
+
+  const textColorBtnHtml = showTextColor
+    ? '<div class="se-color-split" data-se-color-split="text">' +
+        '<button type="button" class="se-tb-btn se-color-main" data-se-cmd="textColor" title="字体颜色" aria-label="字体颜色">' +
+          '<span class="se-color-glyph">' + SE_ICONS.textColor + '<span class="se-color-bar is-default-text" data-se-color-bar="text"></span></span>' +
+        '</button>' +
+        '<button type="button" class="se-tb-btn se-color-caret" data-se-color-trigger="text" title="选择字体颜色" aria-label="选择字体颜色" aria-haspopup="dialog" aria-expanded="false">' +
+          SE_ICONS.chevronDown +
+        '</button>' +
+      '</div>'
+    : '';
+
+  const highlightBtnHtml = showHighlight
+    ? '<div class="se-color-split" data-se-color-split="highlight">' +
+        '<button type="button" class="se-tb-btn se-color-main" data-se-cmd="highlight" title="高亮底色 (==文字==)" aria-label="高亮底色">' +
+          '<span class="se-color-glyph">' + SE_ICONS.highlight + '<span class="se-color-bar is-default-bg" data-se-color-bar="highlight"></span></span>' +
+        '</button>' +
+        '<button type="button" class="se-tb-btn se-color-caret" data-se-color-trigger="highlight" title="选择高亮底色" aria-label="选择高亮底色" aria-haspopup="dialog" aria-expanded="false">' +
+          SE_ICONS.chevronDown +
+        '</button>' +
+      '</div>'
+    : '';
+
   const toolbar = document.createElement('div');
   toolbar.className = 'se-toolbar';
   toolbar.setAttribute('role', 'toolbar');
@@ -573,18 +1210,21 @@ export function createMarkdownEditor(hostEl, options = {}) {
       iconBtn('redo', 'redo', '重做 (Ctrl+Y)') +
     '</div>' +
     '<div class="se-tb-group">' +
-      iconBtn('h1', 'h1', '一级标题') +
-      iconBtn('h2', 'h2', '二级标题') +
-      iconBtn('h3', 'h3', '三级标题') +
+      '<button type="button" class="se-tb-btn se-heading-trigger" data-se-heading-trigger="1" title="段落与标题类型 (Ctrl+Alt+0~6)" aria-label="段落与标题类型" aria-haspopup="listbox" aria-expanded="false">' +
+        '<span class="se-heading-trigger-label">正文</span>' +
+        '<span class="se-heading-trigger-caret" aria-hidden="true">' + SE_ICONS.chevronDown + '</span>' +
+      '</button>' +
     '</div>' +
     '<div class="se-tb-group">' +
       iconBtn('bold', 'bold', '加粗 (Ctrl+B)') +
       iconBtn('italic', 'italic', '斜体 (Ctrl+I)') +
       iconBtn('strike', 'strike', '删除线') +
-      iconBtn('highlight', 'highlight', '高亮 (==文字==)') +
+      textColorBtnHtml +
+      highlightBtnHtml +
       iconBtn('inlineCode', 'inlineCode', '行内代码') +
     '</div>' +
     '<div class="se-tb-group">' +
+      alignBtnHtml +
       iconBtn('bullet', 'bullet', '无序列表') +
       iconBtn('ordered', 'ordered', '有序列表') +
       iconBtn('task', 'task', '待办清单') +
@@ -599,19 +1239,54 @@ export function createMarkdownEditor(hostEl, options = {}) {
       iconBtn('math', 'math', '插入数学公式') +
       iconBtn('code', 'code', '代码块') +
       iconBtn('help', 'help', '快捷键与语法速查') +
-    '</div>';
+    '</div>' +
+    rightToolbarHtml;
+
+  function tblIconBtn(act, iconKey, label, extraCls) {
+    return '<button type="button" class="se-tb-btn' + (extraCls ? ' ' + extraCls : '') + '" data-se-tbl="' + act + '" title="' + escapeHtml(label) + '" aria-label="' + escapeHtml(label) + '">' + (SE_ICONS[iconKey] || '') + '</button>';
+  }
 
   const tableBar = document.createElement('div');
   tableBar.className = 'se-table-bar hidden';
+  tableBar.setAttribute('role', 'toolbar');
+  tableBar.setAttribute('aria-label', '表格编辑工具栏');
   tableBar.innerHTML =
-    '<span>表格操作：</span>' +
-    '<button type="button" class="se-tb-btn" data-se-tbl="addRowBefore">+上方插行</button>' +
-    '<button type="button" class="se-tb-btn" data-se-tbl="addRowAfter">+下方插行</button>' +
-    '<button type="button" class="se-tb-btn" data-se-tbl="deleteRow">删行</button>' +
-    '<button type="button" class="se-tb-btn" data-se-tbl="addColBefore">+左侧插列</button>' +
-    '<button type="button" class="se-tb-btn" data-se-tbl="addColAfter">+右侧插列</button>' +
-    '<button type="button" class="se-tb-btn" data-se-tbl="deleteCol">删列</button>' +
-    '<button type="button" class="se-tb-btn is-danger" data-se-tbl="deleteTable">删表</button>';
+    '<div class="se-tbl-group">' +
+      tblIconBtn('addRowBefore', 'tblRowAbove', '上方插入行') +
+      tblIconBtn('addRowAfter', 'tblRowBelow', '下方插入行') +
+      tblIconBtn('deleteRow', 'tblDelRow', '删除当前行') +
+    '</div>' +
+    '<div class="se-tbl-group">' +
+      tblIconBtn('addColBefore', 'tblColLeft', '左侧插入列') +
+      tblIconBtn('addColAfter', 'tblColRight', '右侧插入列') +
+      tblIconBtn('deleteCol', 'tblDelCol', '删除当前列') +
+    '</div>' +
+    '<div class="se-tbl-group">' +
+      tblIconBtn('colAlignLeft', 'alignLeft', '列左对齐') +
+      tblIconBtn('colAlignCenter', 'alignCenter', '列居中对齐') +
+      tblIconBtn('colAlignRight', 'alignRight', '列右对齐') +
+    '</div>' +
+    '<div class="se-tbl-group">' +
+      tblIconBtn('toggleHeaderRow', 'tblHeaderRow', '切换表头行') +
+      tblIconBtn('mergeOrSplit', 'tblMergeSplit', '合并 / 拆分单元格') +
+      tblIconBtn('deleteTable', 'trash', '删除表格', 'is-danger') +
+    '</div>';
+
+  const tableAddColBtn = document.createElement('button');
+  tableAddColBtn.type = 'button';
+  tableAddColBtn.className = 'se-table-edge-btn se-table-add-col hidden';
+  tableAddColBtn.setAttribute('data-se-tbl', 'appendColEnd');
+  tableAddColBtn.setAttribute('title', '在右侧添加一列');
+  tableAddColBtn.setAttribute('aria-label', '在右侧添加一列');
+  tableAddColBtn.innerHTML = SE_ICONS.plus;
+
+  const tableAddRowBtn = document.createElement('button');
+  tableAddRowBtn.type = 'button';
+  tableAddRowBtn.className = 'se-table-edge-btn se-table-add-row hidden';
+  tableAddRowBtn.setAttribute('data-se-tbl', 'appendRowEnd');
+  tableAddRowBtn.setAttribute('title', '在底部添加一行');
+  tableAddRowBtn.setAttribute('aria-label', '在底部添加一行');
+  tableAddRowBtn.innerHTML = SE_ICONS.plus;
 
   const stage = document.createElement('div');
   stage.className = 'se-stage se-mode-' + mode;
@@ -648,9 +1323,71 @@ export function createMarkdownEditor(hostEl, options = {}) {
     iconBtn('bold', 'bold', '加粗') +
     iconBtn('italic', 'italic', '斜体') +
     iconBtn('strike', 'strike', '删除线') +
-    iconBtn('highlight', 'highlight', '高亮') +
+    textColorBtnHtml +
     iconBtn('inlineCode', 'inlineCode', '行内代码') +
     iconBtn('link', 'link', '插入链接');
+
+  const headingTrigger = toolbar.querySelector('[data-se-heading-trigger]');
+  const headingTriggerLabel = headingTrigger ? headingTrigger.querySelector('.se-heading-trigger-label') : null;
+
+  const headingMenu = document.createElement('div');
+  headingMenu.className = 'se-heading-menu hidden';
+  headingMenu.setAttribute('role', 'listbox');
+  headingMenu.setAttribute('aria-label', '选择正文或标题级别');
+  headingMenu.innerHTML = HEADING_OPTIONS.map((opt) => (
+    '<button type="button" class="se-heading-option' + (opt.level === 0 ? ' is-active' : '') + '" role="option" aria-selected="' + (opt.level === 0 ? 'true' : 'false') + '" data-se-heading-level="' + opt.level + '">' +
+      '<span class="se-heading-check" aria-hidden="true">' + SE_ICONS.check + '</span>' +
+      '<span class="se-heading-label se-heading-lv' + opt.level + '">' + escapeHtml(opt.label) + '</span>' +
+      '<span class="se-heading-shortcut">' + escapeHtml(opt.shortcut) + '</span>' +
+    '</button>'
+  )).join('');
+
+  const colorMenu = document.createElement('div');
+  colorMenu.className = 'se-color-menu hidden';
+  colorMenu.setAttribute('role', 'dialog');
+  colorMenu.setAttribute('aria-label', '颜色选择器');
+
+  const alignTrigger = toolbar.querySelector('[data-se-align-trigger]');
+  const alignTriggerIcon = alignTrigger ? alignTrigger.querySelector('.se-align-trigger-icon') : null;
+  const alignMenu = document.createElement('div');
+  alignMenu.className = 'se-align-menu hidden';
+  alignMenu.setAttribute('role', 'menu');
+  alignMenu.setAttribute('aria-label', '选择对齐方式');
+  alignMenu.innerHTML = ALIGN_OPTIONS.map((opt) => (
+    '<button type="button" class="se-align-option' + (opt.value === 'left' ? ' is-active' : '') + '" role="menuitemradio" aria-checked="' + (opt.value === 'left' ? 'true' : 'false') + '" data-se-align-val="' + opt.value + '" title="' + escapeHtml(opt.label) + '" aria-label="' + escapeHtml(opt.label) + '">' +
+      SE_ICONS[opt.icon] +
+    '</button>'
+  )).join('');
+
+  const moreTrigger = toolbar.querySelector('[data-se-more-trigger]');
+  const moreMenu = document.createElement('div');
+  moreMenu.className = 'se-more-menu hidden';
+  moreMenu.setAttribute('role', 'menu');
+  moreMenu.setAttribute('aria-label', '更多操作');
+  if (hasMoreItems) {
+    const parts = [];
+    if (moreModeItems.length) {
+      parts.push(moreModeItems.map((it) => (
+        '<button type="button" class="se-more-item' + (it.value === mode ? ' is-active' : '') + '" role="menuitemradio" aria-checked="' + (it.value === mode ? 'true' : 'false') + '" data-se-mode="' + it.value + '">' +
+          '<span class="se-more-icon" aria-hidden="true">' + SE_ICONS[it.icon] + '</span>' +
+          '<span class="se-more-label">' + escapeHtml(it.label) + '</span>' +
+          '<span class="se-more-check" aria-hidden="true">' + SE_ICONS.check + '</span>' +
+        '</button>'
+      )).join(''));
+    }
+    if (moreModeItems.length && moreUtilityItems.length) {
+      parts.push('<div class="se-more-sep" role="separator"></div>');
+    }
+    if (moreUtilityItems.length) {
+      parts.push(moreUtilityItems.map((it) => (
+        '<button type="button" class="se-more-item" role="menuitem" data-se-cmd="' + it.value + '">' +
+          '<span class="se-more-icon" aria-hidden="true">' + SE_ICONS[it.icon] + '</span>' +
+          '<span class="se-more-label">' + escapeHtml(it.label) + '</span>' +
+        '</button>'
+      )).join(''));
+    }
+    moreMenu.innerHTML = parts.join('');
+  }
 
   const slashMenu = document.createElement('div');
   slashMenu.className = 'se-slash-menu hidden';
@@ -668,18 +1405,34 @@ export function createMarkdownEditor(hostEl, options = {}) {
     iconBtn('undo', 'undo', '撤销');
 
   hostEl.appendChild(toolbar);
-  hostEl.appendChild(tableBar);
   hostEl.appendChild(stage);
+  hostEl.appendChild(tableBar);
+  hostEl.appendChild(tableAddColBtn);
+  hostEl.appendChild(tableAddRowBtn);
+  hostEl.appendChild(headingMenu);
+  hostEl.appendChild(colorMenu);
+  hostEl.appendChild(alignMenu);
+  if (hasMoreItems) hostEl.appendChild(moreMenu);
   hostEl.appendChild(bubbleMenu);
   hostEl.appendChild(slashMenu);
   hostEl.appendChild(mobileBar);
   hostEl.appendChild(fileInput);
+
+  const pendingTypingColors = { text: undefined, highlight: undefined, used: false, armedAt: 0 };
+  const pendingInlineFormats = { bold: undefined, italic: undefined, strike: undefined, code: undefined };
+  const PENDING_COLOR_META = 'cmePendingColorApplied';
 
   const customExts = buildCustomExtensions(TiptapVendor, {
     openPrompt,
     renderMathML: opts.renderMathML,
     contentClassName,
     calloutLabels: opts.calloutLabels,
+    onResolveVideoPoster: opts.onResolveVideoPoster,
+    pendingTypingColors,
+    pendingInlineFormats,
+    pendingColorMetaKey: PENDING_COLOR_META,
+    isSuppressingChange: () => suppressChange,
+    isComposingNow: () => isComposing,
   });
 
   const tiptap = new TiptapVendor.Editor({
@@ -687,7 +1440,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     injectCSS: false,
     extensions: [
       TiptapVendor.StarterKit.configure({
-        heading: { levels: [1, 2, 3, 4] },
+        heading: { levels: [1, 2, 3, 4, 5, 6] },
         link: { openOnClick: false, autolink: true },
       }),
       TiptapVendor.TaskList,
@@ -697,7 +1450,6 @@ export function createMarkdownEditor(hostEl, options = {}) {
       TiptapVendor.TableHeader,
       TiptapVendor.TableCell,
       TiptapVendor.Image.configure({ allowBase64: true }),
-      TiptapVendor.Highlight,
     ].concat(customExts),
     content: { type: 'doc', content: [{ type: 'paragraph' }] },
     editorProps: {
@@ -715,12 +1467,27 @@ export function createMarkdownEditor(hostEl, options = {}) {
         return;
       }
       markDirtyAndNotify();
+      syncHeadingTriggerUI();
+      syncAlignTriggerUI();
+      syncColorIndicatorsUI();
+      syncActiveMarksUI();
+      updateContextualBars();
       updateSlashMenu();
     },
     onSelectionUpdate() {
       if (destroyed) return;
+      syncHeadingTriggerUI();
+      syncAlignTriggerUI();
+      syncColorIndicatorsUI();
+      syncActiveMarksUI();
       updateContextualBars();
       updateSlashMenu();
+    },
+    onTransaction() {
+      if (destroyed) return;
+      // 空选区切换 bold/italic/strike/code 只改 storedMarks，不触发 onUpdate/onSelectionUpdate，必须在此同步工具栏激活态
+      syncActiveMarksUI();
+      syncColorIndicatorsUI();
     },
   });
 
@@ -742,7 +1509,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   function extractHeadings() {
     const headings = [];
     if (mode === 'wysiwyg') {
-      const nodes = wysiwygMount.querySelectorAll('h1, h2, h3, h4');
+      const nodes = wysiwygMount.querySelectorAll('h1, h2, h3, h4, h5, h6');
       Array.prototype.forEach.call(nodes, (h, idx) => {
         const text = (h.textContent || '').trim();
         if (!text) return;
@@ -755,26 +1522,126 @@ export function createMarkdownEditor(hostEl, options = {}) {
       lines.forEach((l, idx) => {
         if (/^\s{0,3}(`{3,}|~{3,})/.test(l)) { inCode = !inCode; return; }
         if (inCode) return;
-        const m = l.match(/^\s{0,3}(#{1,4})\s+(.+)$/);
+        const m = l.match(/^\s{0,3}(#{1,6})\s+(.+)$/);
         if (m) headings.push({ id: 'se-line-' + idx, level: m[1].length, text: m[2].trim(), line: idx });
       });
     }
     return headings;
   }
 
-  function bindIme(targetEl) {
+  let imeStartPos = null;
+
+  function applyPendingColorsToImeRange(fromPos, toPos) {
+    if (mode !== 'wysiwyg' || destroyed) return;
+    const hasPendingText = pendingTypingColors.text !== undefined;
+    const hasPendingHl = pendingTypingColors.highlight !== undefined;
+    const activeFmtKeys = ['bold', 'italic', 'strike', 'code'].filter((k) => pendingInlineFormats[k] !== undefined);
+    if (!hasPendingText && !hasPendingHl && !activeFmtKeys.length) return;
+    const { state, view } = tiptap;
+    const maxPos = state.doc.content.size;
+    const from = Math.max(0, Math.min(fromPos, maxPos));
+    const to = Math.max(from, Math.min(toPos, maxPos));
+    if (to <= from) return;
+
+    const textColorType = state.schema.marks.textColor;
+    const highlightType = state.schema.marks.highlight;
+    const tr = state.tr;
+    let modified = false;
+
+    state.doc.nodesBetween(from, to, (node, pos) => {
+      if (!node.isText) return;
+      const segFrom = Math.max(from, pos);
+      const segTo = Math.min(to, pos + node.nodeSize);
+      if (segTo <= segFrom) return;
+      if (hasPendingText && textColorType) {
+        if (pendingTypingColors.text === 'clear') {
+          tr.removeMark(segFrom, segTo, textColorType);
+          modified = true;
+        } else {
+          tr.addMark(segFrom, segTo, textColorType.create({ color: pendingTypingColors.text }));
+          modified = true;
+        }
+      }
+      if (hasPendingHl && highlightType) {
+        if (pendingTypingColors.highlight === 'clear') {
+          tr.removeMark(segFrom, segTo, highlightType);
+          modified = true;
+        } else {
+          tr.addMark(segFrom, segTo, highlightType.create({ color: pendingTypingColors.highlight }));
+          modified = true;
+        }
+      }
+      for (const fk of activeFmtKeys) {
+        const mType = state.schema.marks[fk];
+        if (!mType) continue;
+        if (pendingInlineFormats[fk] === 'on') {
+          tr.addMark(segFrom, segTo, mType.create());
+          modified = true;
+        } else if (pendingInlineFormats[fk] === 'off') {
+          tr.removeMark(segFrom, segTo, mType);
+          modified = true;
+        }
+      }
+    });
+
+    if (modified) {
+      pendingTypingColors.used = true;
+      let stored = (state.storedMarks || state.selection.$from.marks()).slice();
+      if (hasPendingText && textColorType) {
+        stored = stored.filter((m) => m.type !== textColorType);
+        if (pendingTypingColors.text !== 'clear') stored.push(textColorType.create({ color: pendingTypingColors.text }));
+      }
+      if (hasPendingHl && highlightType) {
+        stored = stored.filter((m) => m.type !== highlightType);
+        if (pendingTypingColors.highlight !== 'clear') stored.push(highlightType.create({ color: pendingTypingColors.highlight }));
+      }
+      for (const fk of activeFmtKeys) {
+        const mType = state.schema.marks[fk];
+        if (!mType) continue;
+        stored = stored.filter((m) => m.type !== mType);
+        if (pendingInlineFormats[fk] === 'on') stored.push(mType.create());
+      }
+      tr.setStoredMarks(stored);
+      tr.setMeta(PENDING_COLOR_META, true);
+      view.dispatch(tr);
+    }
+  }
+
+  function bindIme(targetEl, isWysiwygTarget) {
     if (!targetEl) return;
-    targetEl.addEventListener('compositionstart', () => { isComposing = true; });
+    targetEl.addEventListener('compositionstart', () => {
+      isComposing = true;
+      if (isWysiwygTarget) {
+        imeStartPos = tiptap.state.selection.from;
+      }
+    });
     targetEl.addEventListener('compositionend', () => {
       isComposing = false;
+      if (isWysiwygTarget && imeStartPos !== null) {
+        const startPos = imeStartPos;
+        imeStartPos = null;
+        // 等待 ProseMirror domObserver flushSoon（~20ms）把 IME 上屏内容提交到 doc 后做幂等兜底补色
+        setTimeout(() => {
+          if (destroyed) return;
+          const endPos = tiptap.state.selection.from;
+          if (endPos > startPos) {
+            applyPendingColorsToImeRange(startPos, endPos);
+          }
+          if (pendingSyncAfterCompose) {
+            pendingSyncAfterCompose = false;
+            markDirtyAndNotify();
+          }
+        }, 30);
+        return;
+      }
       if (pendingSyncAfterCompose) {
         pendingSyncAfterCompose = false;
         markDirtyAndNotify();
       }
     });
   }
-  bindIme(tiptap.view && tiptap.view.dom);
-  bindIme(sourceTextarea);
+  bindIme(tiptap.view && tiptap.view.dom, true);
+  bindIme(sourceTextarea, false);
 
   function scheduleSplitPreview() {
     if (mode !== 'split') return;
@@ -784,6 +1651,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       renderMarkdownSafe(splitPreviewWrap, sourceTextarea.value || '', {
         renderMathML: opts.renderMathML,
         calloutLabels: opts.calloutLabels,
+        onResolveVideoPoster: opts.onResolveVideoPoster,
       });
     }, 120);
   }
@@ -795,7 +1663,32 @@ export function createMarkdownEditor(hostEl, options = {}) {
       return;
     }
     markDirtyAndNotify();
+    syncHeadingTriggerUI();
+    syncAlignTriggerUI();
     scheduleSplitPreview();
+  });
+
+  ['keyup', 'mouseup', 'select', 'focus'].forEach((evtName) => {
+    sourceTextarea.addEventListener(evtName, () => {
+      if (destroyed || mode === 'wysiwyg') return;
+      syncHeadingTriggerUI();
+      syncAlignTriggerUI();
+    });
+  });
+
+  sourceTextarea.addEventListener('keydown', (e) => {
+    if (destroyed || mode === 'wysiwyg' || isComposing) return;
+    if (!(e.ctrlKey || e.metaKey) || !e.altKey) return;
+    let level = -1;
+    if (/^[0-6]$/.test(e.key)) {
+      level = parseInt(e.key, 10);
+    } else if (/^Digit[0-6]$/.test(e.code || '')) {
+      level = parseInt(e.code.slice(5), 10);
+    }
+    if (level >= 0 && level <= 6) {
+      e.preventDefault();
+      applyHeadingLevel(level);
+    }
   });
 
   async function uploadAndInsertImage(file) {
@@ -820,12 +1713,13 @@ export function createMarkdownEditor(hostEl, options = {}) {
     }
   }
 
-  function insertVideoNodeOrSyntax(url, title) {
+  function insertVideoNodeOrSyntax(url, title, poster) {
     const parsed = MdMedia.parseVideoUrl(url);
     if (!parsed) {
       notify('不支持该视频链接，请使用 B站/腾讯/优酷/YouTube 或公开 https 链接');
       return false;
     }
+    const cleanPoster = MdMedia.sanitizePosterUrl(poster || '');
     if (mode === 'wysiwyg') {
       tiptap.chain().focus().insertContent([
         {
@@ -833,6 +1727,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
           attrs: {
             url: parsed.canonicalUrl,
             title: title || '',
+            poster: cleanPoster,
             provider: parsed.provider,
             providerLabel: parsed.providerLabel,
           },
@@ -840,7 +1735,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
         { type: 'paragraph' },
       ]).run();
     } else {
-      const line = MdMedia.formatVideoDirective(parsed.canonicalUrl, title || '');
+      const line = MdMedia.formatVideoDirective(parsed.canonicalUrl, title || '', cleanPoster);
       insertTextInTextarea('\n\n' + line + '\n\n');
     }
     return true;
@@ -940,14 +1835,834 @@ export function createMarkdownEditor(hostEl, options = {}) {
     return true;
   }
 
+  let headingMenuOpen = false;
+
+  function getCurrentHeadingLevel() {
+    if (mode === 'wysiwyg') {
+      for (let lv = 1; lv <= 6; lv += 1) {
+        if (tiptap.isActive('heading', { level: lv })) return lv;
+      }
+      return 0;
+    }
+    const val = sourceTextarea.value || '';
+    const pos = Math.max(0, Math.min(sourceTextarea.selectionStart || 0, val.length));
+    const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
+    const lineEndIdx = val.indexOf('\n', pos);
+    const line = val.slice(lineStart, lineEndIdx === -1 ? val.length : lineEndIdx);
+    const m = line.match(/^\s{0,3}(#{1,6})(?:\s|$)/);
+    return m ? m[1].length : 0;
+  }
+
+  function syncHeadingTriggerUI() {
+    const lv = getCurrentHeadingLevel();
+    const matched = HEADING_OPTIONS.find((opt) => opt.level === lv) || HEADING_OPTIONS[0];
+    if (headingTriggerLabel) headingTriggerLabel.textContent = matched.label;
+    const items = headingMenu.querySelectorAll('[data-se-heading-level]');
+    Array.prototype.forEach.call(items, (btn) => {
+      const active = parseInt(btn.getAttribute('data-se-heading-level'), 10) === matched.level;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+  }
+
+  function positionHeadingMenu() {
+    if (!headingTrigger) return;
+    try {
+      const hostRect = hostEl.getBoundingClientRect();
+      const btnRect = headingTrigger.getBoundingClientRect();
+      const menuWidth = 232;
+      const maxX = hostRect.width > menuWidth + 16 ? hostRect.width - menuWidth - 8 : 8;
+      const rawX = btnRect.width ? (btnRect.left - hostRect.left) : 8;
+      const rawY = btnRect.height ? (btnRect.bottom - hostRect.top + 6) : 42;
+      const x = Math.max(8, Math.min(maxX, rawX));
+      const y = Math.max(36, rawY);
+      headingMenu.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)';
+    } catch {
+      headingMenu.style.transform = 'translate3d(8px,42px,0)';
+    }
+  }
+
+  function closeHeadingMenu() {
+    if (!headingMenuOpen) return;
+    headingMenuOpen = false;
+    headingMenu.classList.add('hidden');
+    if (headingTrigger) {
+      headingTrigger.classList.remove('is-open');
+      headingTrigger.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function openHeadingMenu() {
+    closeColorMenu();
+    closeAlignMenu();
+    closeMoreMenu();
+    syncHeadingTriggerUI();
+    headingMenuOpen = true;
+    headingMenu.classList.remove('hidden');
+    if (headingTrigger) {
+      headingTrigger.classList.add('is-open');
+      headingTrigger.setAttribute('aria-expanded', 'true');
+    }
+    positionHeadingMenu();
+  }
+
+  function toggleHeadingMenu() {
+    if (headingMenuOpen) closeHeadingMenu();
+    else openHeadingMenu();
+  }
+
+  function applyHeadingLevel(level) {
+    const lv = Math.min(Math.max(parseInt(level, 10) || 0, 0), 6);
+    if (mode === 'wysiwyg') {
+      const ch = tiptap.chain().focus();
+      if (lv === 0) ch.setParagraph().run();
+      else ch.setHeading({ level: lv }).run();
+      syncHeadingTriggerUI();
+      return;
+    }
+
+    const val = sourceTextarea.value || '';
+    const selStart = Math.max(0, Math.min(sourceTextarea.selectionStart || 0, val.length));
+    const selEnd = Math.max(selStart, Math.min(sourceTextarea.selectionEnd || selStart, val.length));
+    const lineStart = val.lastIndexOf('\n', selStart - 1) + 1;
+    const lineEndIdx = val.indexOf('\n', selEnd);
+    const lineEnd = lineEndIdx === -1 ? val.length : lineEndIdx;
+    const currentLine = val.slice(lineStart, lineEnd);
+    const strippedMatch = currentLine.match(/^(\s{0,3}#{1,6}(?:\s+|$))/);
+    const oldPrefixLen = strippedMatch ? strippedMatch[1].length : 0;
+    const bodyText = currentLine.slice(oldPrefixLen);
+    const newPrefix = lv > 0 ? '#'.repeat(lv) + ' ' : '';
+    const nextLine = newPrefix + bodyText;
+
+    sourceTextarea.value = val.slice(0, lineStart) + nextLine + val.slice(lineEnd);
+    const delta = newPrefix.length - oldPrefixLen;
+    const nextCursor = Math.max(lineStart + newPrefix.length, selStart + delta);
+    sourceTextarea.selectionStart = sourceTextarea.selectionEnd = Math.min(lineStart + nextLine.length, nextCursor);
+    sourceTextarea.focus();
+    markDirtyAndNotify();
+    syncHeadingTriggerUI();
+    scheduleSplitPreview();
+  }
+
+  if (headingTrigger) {
+    headingTrigger.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      toggleHeadingMenu();
+    });
+  }
+
+  headingMenu.addEventListener('mousedown', (e) => {
+    const optBtn = e.target.closest('[data-se-heading-level]');
+    if (!optBtn) return;
+    e.preventDefault();
+    const lv = parseInt(optBtn.getAttribute('data-se-heading-level'), 10);
+    closeHeadingMenu();
+    applyHeadingLevel(lv);
+  });
+
+  function handleDocMouseDown(e) {
+    const target = e.target;
+    if (headingMenuOpen && !headingMenu.contains(target) && !(headingTrigger && headingTrigger.contains(target))) {
+      closeHeadingMenu();
+    }
+    if (colorMenuKind && !colorMenu.contains(target) && !(target && target.closest && target.closest('[data-se-color-trigger]'))) {
+      closeColorMenu();
+    }
+    if (alignMenuOpen && !alignMenu.contains(target) && !(alignTrigger && alignTrigger.contains(target))) {
+      closeAlignMenu();
+    }
+    if (moreMenuOpen && !moreMenu.contains(target) && !(moreTrigger && moreTrigger.contains(target))) {
+      closeMoreMenu();
+    }
+  }
+
+  function handleDocKeyDown(e) {
+    if (e.key === 'Escape') {
+      if (headingMenuOpen) {
+        e.preventDefault();
+        closeHeadingMenu();
+      }
+      if (colorMenuKind) {
+        e.preventDefault();
+        closeColorMenu();
+      }
+      if (alignMenuOpen) {
+        e.preventDefault();
+        closeAlignMenu();
+      }
+      if (moreMenuOpen) {
+        e.preventDefault();
+        closeMoreMenu();
+      }
+    }
+  }
+
+  // ---------- 工具栏格式图标激活态同步 ----------
+  const ACTIVE_MARK_CMD_MAP = [
+    ['bold', 'bold'],
+    ['italic', 'italic'],
+    ['strike', 'strike'],
+    ['inlineCode', 'code'],
+    ['bullet', 'bulletList'],
+    ['ordered', 'orderedList'],
+    ['task', 'taskList'],
+    ['quote', 'blockquote'],
+    ['code', 'codeBlock'],
+    ['link', 'link'],
+  ];
+
+  function syncActiveMarksUI() {
+    const inWysiwyg = mode === 'wysiwyg';
+    ACTIVE_MARK_CMD_MAP.forEach(([cmd, tiptapName]) => {
+      const active = inWysiwyg && tiptap.isActive(tiptapName);
+      const btns = hostEl.querySelectorAll('.se-toolbar [data-se-cmd="' + cmd + '"], .se-bubble [data-se-cmd="' + cmd + '"]');
+      Array.prototype.forEach.call(btns, (btn) => {
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    });
+  }
+
+  // ---------- 右侧三点（更多操作）下拉菜单 ----------
+  let moreMenuOpen = false;
+
+  function positionMoreMenu() {
+    if (!moreTrigger) return;
+    try {
+      const hostRect = hostEl.getBoundingClientRect();
+      const btnRect = moreTrigger.getBoundingClientRect();
+      const menuWidth = 172;
+      const rawX = btnRect.width ? (btnRect.right - hostRect.left - menuWidth) : Math.max(8, hostRect.width - menuWidth - 8);
+      const maxX = hostRect.width > menuWidth + 16 ? hostRect.width - menuWidth - 8 : 8;
+      const rawY = btnRect.height ? (btnRect.bottom - hostRect.top + 6) : 42;
+      const x = Math.max(8, Math.min(maxX, rawX));
+      const y = Math.max(36, rawY);
+      moreMenu.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)';
+    } catch {
+      moreMenu.style.transform = 'translate3d(8px,42px,0)';
+    }
+  }
+
+  function closeMoreMenu() {
+    if (!moreMenuOpen) return;
+    moreMenuOpen = false;
+    moreMenu.classList.add('hidden');
+    if (moreTrigger) {
+      moreTrigger.classList.remove('is-open', 'is-active');
+      moreTrigger.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function openMoreMenu() {
+    if (!hasMoreItems) return;
+    closeHeadingMenu();
+    closeColorMenu();
+    closeAlignMenu();
+    syncModeButtonsUI();
+    moreMenuOpen = true;
+    moreMenu.classList.remove('hidden');
+    if (moreTrigger) {
+      moreTrigger.classList.add('is-open', 'is-active');
+      moreTrigger.setAttribute('aria-expanded', 'true');
+    }
+    positionMoreMenu();
+  }
+
+  function toggleMoreMenu() {
+    if (moreMenuOpen) closeMoreMenu();
+    else openMoreMenu();
+  }
+
+  if (moreTrigger) {
+    moreTrigger.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      toggleMoreMenu();
+    });
+  }
+
+  moreMenu.addEventListener('mousedown', (e) => {
+    const modeItem = e.target.closest('[data-se-mode]');
+    if (modeItem) {
+      e.preventDefault();
+      const nextMode = modeItem.getAttribute('data-se-mode');
+      closeMoreMenu();
+      setMode(nextMode);
+      return;
+    }
+    const cmdItem = e.target.closest('[data-se-cmd]');
+    if (cmdItem) {
+      e.preventDefault();
+      const cmd = cmdItem.getAttribute('data-se-cmd');
+      closeMoreMenu();
+      execCommand(cmd);
+    }
+  });
+
+  // ---------- 对齐方式下拉浮层（横向 4 图标） ----------
+  let alignMenuOpen = false;
+
+  function getCurrentAlignment() {
+    if (mode === 'wysiwyg') {
+      const pAttrs = tiptap.getAttributes('paragraph');
+      const hAttrs = tiptap.getAttributes('heading');
+      const al = (hAttrs && hAttrs.textAlign) || (pAttrs && pAttrs.textAlign) || 'left';
+      return (al === 'center' || al === 'right' || al === 'justify') ? al : 'left';
+    }
+    const val = sourceTextarea.value || '';
+    const pos = Math.max(0, Math.min(sourceTextarea.selectionStart || 0, val.length));
+    const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
+    const lineEndIdx = val.indexOf('\n', pos);
+    const line = val.slice(lineStart, lineEndIdx === -1 ? val.length : lineEndIdx);
+    const m = line.match(/^\s{0,3}<(?:p|h[1-6])\s+[^>]*\bcme-align-(left|center|right|justify)\b/i);
+    return m ? m[1].toLowerCase() : 'left';
+  }
+
+  function syncAlignTriggerUI() {
+    const cur = getCurrentAlignment();
+    const matched = ALIGN_OPTIONS.find((opt) => opt.value === cur) || ALIGN_OPTIONS[0];
+    if (alignTriggerIcon) alignTriggerIcon.innerHTML = SE_ICONS[matched.icon] || SE_ICONS.alignLeft;
+    const items = alignMenu.querySelectorAll('[data-se-align-val]');
+    Array.prototype.forEach.call(items, (btn) => {
+      const active = btn.getAttribute('data-se-align-val') === matched.value;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function positionAlignMenu() {
+    if (!alignTrigger) return;
+    try {
+      const hostRect = hostEl.getBoundingClientRect();
+      const btnRect = alignTrigger.getBoundingClientRect();
+      const menuWidth = 160;
+      const maxX = hostRect.width > menuWidth + 16 ? hostRect.width - menuWidth - 8 : 8;
+      const rawX = btnRect.width ? (btnRect.left - hostRect.left) : 8;
+      const rawY = btnRect.height ? (btnRect.bottom - hostRect.top + 6) : 42;
+      const x = Math.max(8, Math.min(maxX, rawX));
+      const y = Math.max(36, rawY);
+      alignMenu.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)';
+    } catch {
+      alignMenu.style.transform = 'translate3d(8px,42px,0)';
+    }
+  }
+
+  function closeAlignMenu() {
+    if (!alignMenuOpen) return;
+    alignMenuOpen = false;
+    alignMenu.classList.add('hidden');
+    if (alignTrigger) {
+      alignTrigger.classList.remove('is-open');
+      alignTrigger.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function openAlignMenu() {
+    closeHeadingMenu();
+    closeColorMenu();
+    closeMoreMenu();
+    syncAlignTriggerUI();
+    alignMenuOpen = true;
+    alignMenu.classList.remove('hidden');
+    if (alignTrigger) {
+      alignTrigger.classList.add('is-open');
+      alignTrigger.setAttribute('aria-expanded', 'true');
+    }
+    positionAlignMenu();
+  }
+
+  function toggleAlignMenu() {
+    if (alignMenuOpen) closeAlignMenu();
+    else openAlignMenu();
+  }
+
+  function applyTextAlign(alignment) {
+    const val = (alignment === 'center' || alignment === 'right' || alignment === 'justify') ? alignment : 'left';
+    if (mode === 'wysiwyg') {
+      if (tiptap.view && !tiptap.view.hasFocus()) tiptap.view.focus();
+      tiptap.chain().setTextAlign(val).run();
+      syncAlignTriggerUI();
+      return;
+    }
+
+    const src = sourceTextarea.value || '';
+    const selStart = Math.max(0, Math.min(sourceTextarea.selectionStart || 0, src.length));
+    const selEnd = Math.max(selStart, Math.min(sourceTextarea.selectionEnd || selStart, src.length));
+    const lineStart = src.lastIndexOf('\n', selStart - 1) + 1;
+    const lineEndIdx = src.indexOf('\n', selEnd);
+    const lineEnd = lineEndIdx === -1 ? src.length : lineEndIdx;
+    const currentLine = src.slice(lineStart, lineEnd);
+
+    let tag = 'p';
+    let inner = currentLine;
+    const alignedM = currentLine.match(/^\s{0,3}<(p|h[1-6])\s+[^>]*\bcme-align-(?:left|center|right|justify)\b[^>]*>([\s\S]*?)<\/\1>\s*$/i);
+    if (alignedM) {
+      tag = alignedM[1].toLowerCase();
+      inner = alignedM[2];
+    } else {
+      const headingM = currentLine.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
+      if (headingM) {
+        tag = 'h' + headingM[1].length;
+        inner = headingM[2];
+      }
+    }
+
+    let nextLine;
+    if (val === 'left') {
+      nextLine = tag[0] === 'h' ? '#'.repeat(parseInt(tag.slice(1), 10) || 1) + ' ' + inner : inner;
+    } else {
+      nextLine = '<' + tag + ' class="cme-align-' + val + '">' + inner + '</' + tag + '>';
+    }
+
+    sourceTextarea.value = src.slice(0, lineStart) + nextLine + src.slice(lineEnd);
+    sourceTextarea.selectionStart = lineStart;
+    sourceTextarea.selectionEnd = lineStart + nextLine.length;
+    sourceTextarea.focus();
+    markDirtyAndNotify();
+    syncAlignTriggerUI();
+    scheduleSplitPreview();
+  }
+
+  if (alignTrigger) {
+    alignTrigger.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      toggleAlignMenu();
+    });
+  }
+
+  alignMenu.addEventListener('mousedown', (e) => {
+    const optBtn = e.target.closest('[data-se-align-val]');
+    if (!optBtn) return;
+    e.preventDefault();
+    const nextAlign = optBtn.getAttribute('data-se-align-val');
+    closeAlignMenu();
+    applyTextAlign(nextAlign);
+  });
+
+  // ---------- 字体颜色与高亮底色选择器 ----------
+  let colorMenuKind = null; // 'text' | 'highlight' | null
+  let colorMenuAnchor = null;
+  let lastPickedTextColor = DEFAULT_TEXT_COLOR_ID;
+  let lastPickedHighlightColor = DEFAULT_HIGHLIGHT_COLOR_ID;
+  let activeTextColor = null; // null 表示默认黑色
+  let activeHighlightColor = null; // null 表示无底色
+
+  function loadRecentColors(kind) {
+    const key = kind === 'text' ? 'cme_recent_text_colors' : 'cme_recent_highlight_colors';
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return [];
+      const raw = window.localStorage.getItem(key);
+      if (!raw) return [];
+      const arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) return [];
+      return arr.map((id) => normalizeColorId(id)).filter(Boolean).slice(0, 10);
+    } catch {
+      return [];
+    }
+  }
+
+  const recentColors = {
+    text: loadRecentColors('text'),
+    highlight: loadRecentColors('highlight'),
+  };
+
+  function recordRecentColor(kind, colorId) {
+    const id = normalizeColorId(colorId);
+    if (!id) return;
+    const next = [id].concat(recentColors[kind].filter((x) => x !== id)).slice(0, 10);
+    recentColors[kind] = next;
+    const key = kind === 'text' ? 'cme_recent_text_colors' : 'cme_recent_highlight_colors';
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(key, JSON.stringify(next));
+      }
+    } catch {}
+  }
+
+  function getActiveColorFromSelection(kind) {
+    if (mode !== 'wysiwyg') {
+      return kind === 'text' ? activeTextColor : activeHighlightColor;
+    }
+    const pending = pendingTypingColors[kind];
+    if (tiptap.state.selection.empty && pending !== undefined) {
+      return pending === 'clear' ? null : normalizeColorId(pending);
+    }
+    if (kind === 'text') {
+      const attrs = tiptap.getAttributes('textColor');
+      return attrs && attrs.color ? normalizeColorId(attrs.color) : null;
+    }
+    if (!tiptap.isActive('highlight')) return null;
+    const attrs = tiptap.getAttributes('highlight');
+    return attrs && attrs.color ? normalizeColorId(attrs.color) : DEFAULT_HIGHLIGHT_COLOR_ID;
+  }
+
+  function setColorIndicatorClass(kind, colorId) {
+    const bars = hostEl.querySelectorAll('[data-se-color-bar="' + kind + '"]');
+    if (!bars || !bars.length) return;
+    const id = normalizeColorId(colorId);
+    const cls = id
+      ? ('se-color-bar cme-sw-' + id)
+      : ('se-color-bar ' + (kind === 'text' ? 'is-default-text' : 'is-default-bg'));
+    Array.prototype.forEach.call(bars, (bar) => {
+      bar.className = cls;
+    });
+  }
+
+  function syncColorIndicatorsUI() {
+    const curFg = getActiveColorFromSelection('text');
+    const curBg = getActiveColorFromSelection('highlight');
+    activeTextColor = curFg;
+    activeHighlightColor = curBg;
+    setColorIndicatorClass('text', curFg);
+    setColorIndicatorClass('highlight', curBg);
+    if (colorMenuKind) renderColorMenu(colorMenuKind);
+  }
+
+  function renderSwatchButton(item, activeId) {
+    const isSelected = activeId === item.id;
+    const classes = [
+      'se-color-swatch',
+      'cme-sw-' + item.id,
+      item.light ? 'is-light' : 'is-dark',
+      item.border ? 'has-border' : '',
+      isSelected ? 'is-selected' : '',
+    ].filter(Boolean).join(' ');
+    return (
+      '<button type="button" class="' + classes + '" data-se-color-val="' + item.id + '" title="' + escapeHtml(item.label) + '" aria-label="' + escapeHtml(item.label) + '" aria-pressed="' + (isSelected ? 'true' : 'false') + '">' +
+        (isSelected ? '<span class="se-color-swatch-check" aria-hidden="true">' + SE_ICONS.check + '</span>' : '') +
+      '</button>'
+    );
+  }
+
+  function renderColorMenu(kind) {
+    const isText = kind === 'text';
+    const activeId = getActiveColorFromSelection(kind);
+    const defaultLabel = isText ? '默认' : '无底色';
+    const defaultActive = !activeId;
+    const recentList = recentColors[kind] || [];
+
+    const grayRowHtml = '<div class="se-color-row">' + GRAY_COLOR_SWATCHES.map((it) => renderSwatchButton(it, activeId)).join('') + '</div>';
+    const stdRowsHtml = '<div class="se-color-grid">' + STANDARD_COLOR_ROWS.map((row) => (
+      '<div class="se-color-row">' + row.map((it) => renderSwatchButton(it, activeId)).join('') + '</div>'
+    )).join('') + '</div>';
+    const gradRowHtml = '<div class="se-color-row se-color-grad-row">' + GRADIENT_COLOR_SWATCHES.map((it) => renderSwatchButton(it, activeId)).join('') + '</div>';
+    const recentHtml = recentList.length
+      ? '<div class="se-color-row">' + recentList.map((id) => {
+          const sw = getColorSwatch(id);
+          return sw ? renderSwatchButton(sw, activeId) : '';
+        }).join('') + '</div>'
+      : '<div class="se-color-empty">暂无</div>';
+
+    colorMenu.setAttribute('aria-label', isText ? '选择字体颜色' : '选择高亮底色');
+    colorMenu.innerHTML =
+      '<button type="button" class="se-color-default-btn' + (defaultActive ? ' is-active' : '') + '" data-se-color-val="default">' +
+        '<span class="se-color-default-chip' + (isText ? ' is-text' : ' is-none') + '" aria-hidden="true"></span>' +
+        '<span>' + defaultLabel + '</span>' +
+      '</button>' +
+      grayRowHtml +
+      stdRowsHtml +
+      '<div class="se-color-section-title">渐变色</div>' +
+      gradRowHtml +
+      '<div class="se-color-section-title">最近使用自定义颜色</div>' +
+      recentHtml;
+  }
+
+  function positionColorMenu(kind, anchorEl) {
+    const splitEl = anchorEl || toolbar.querySelector('[data-se-color-split="' + kind + '"]');
+    if (!splitEl) return;
+    try {
+      const hostRect = hostEl.getBoundingClientRect();
+      const btnRect = splitEl.getBoundingClientRect();
+      const menuWidth = 280;
+      const maxX = hostRect.width > menuWidth + 16 ? hostRect.width - menuWidth - 8 : 8;
+      const rawX = btnRect.width ? (btnRect.left - hostRect.left) : 8;
+      const rawY = btnRect.height ? (btnRect.bottom - hostRect.top + 6) : 42;
+      const x = Math.max(8, Math.min(maxX, rawX));
+      const y = Math.max(36, rawY);
+      colorMenu.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)';
+    } catch {
+      colorMenu.style.transform = 'translate3d(8px,42px,0)';
+    }
+  }
+
+  function closeColorMenu() {
+    if (!colorMenuKind) return;
+    const prevKind = colorMenuKind;
+    const prevSplit = colorMenuAnchor || toolbar.querySelector('[data-se-color-split="' + prevKind + '"]');
+    colorMenuKind = null;
+    colorMenuAnchor = null;
+    colorMenu.classList.add('hidden');
+    if (prevSplit) {
+      prevSplit.classList.remove('is-open');
+      const prevTrigger = prevSplit.querySelector('[data-se-color-trigger]');
+      if (prevTrigger) prevTrigger.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function openColorMenu(kind, anchorEl) {
+    closeHeadingMenu();
+    closeAlignMenu();
+    closeMoreMenu();
+    const targetSplit = anchorEl || toolbar.querySelector('[data-se-color-split="' + kind + '"]');
+    if (colorMenuKind && (colorMenuKind !== kind || colorMenuAnchor !== targetSplit)) closeColorMenu();
+    colorMenuKind = kind;
+    colorMenuAnchor = targetSplit;
+    renderColorMenu(kind);
+    colorMenu.classList.remove('hidden');
+    if (targetSplit) {
+      targetSplit.classList.add('is-open');
+      const triggerEl = targetSplit.querySelector('[data-se-color-trigger]');
+      if (triggerEl) triggerEl.setAttribute('aria-expanded', 'true');
+    }
+    positionColorMenu(kind, targetSplit);
+  }
+
+  function toggleColorMenu(kind, anchorEl) {
+    const targetSplit = anchorEl || toolbar.querySelector('[data-se-color-split="' + kind + '"]');
+    if (colorMenuKind === kind && colorMenuAnchor === targetSplit) closeColorMenu();
+    else openColorMenu(kind, targetSplit);
+  }
+
+  function applyColorToSource(kind, colorId) {
+    const val = sourceTextarea.value || '';
+    const start = Math.max(0, Math.min(sourceTextarea.selectionStart || 0, val.length));
+    const end = Math.max(start, Math.min(sourceTextarea.selectionEnd || start, val.length));
+    const selected = val.slice(start, end);
+    const id = normalizeColorId(colorId);
+
+    let replacement = '';
+    if (!id) {
+      if (kind === 'text') {
+        replacement = selected.replace(/^<span\s+class="cme-fg-[a-z0-9-]+">([\s\S]*)<\/span>$/i, '$1');
+      } else {
+        replacement = selected
+          .replace(/^==([\s\S]*)==$/, '$1')
+          .replace(/^<mark\s+class="cme-bg-[a-z0-9-]+">([\s\S]*)<\/mark>$/i, '$1');
+      }
+    } else if (kind === 'text') {
+      const inner = selected || '彩色文字';
+      replacement = '<span class="cme-fg-' + id + '">' + inner + '</span>';
+    } else {
+      const inner = selected || '高亮重点';
+      replacement = '<mark class="cme-bg-' + id + '">' + inner + '</mark>';
+    }
+
+    sourceTextarea.value = val.slice(0, start) + replacement + val.slice(end);
+    sourceTextarea.selectionStart = start;
+    sourceTextarea.selectionEnd = start + replacement.length;
+    sourceTextarea.focus();
+    markDirtyAndNotify();
+    scheduleSplitPreview();
+  }
+
+  function applyColor(kind, colorId, toggleIfSame) {
+    const id = colorId === 'default' || !colorId ? null : normalizeColorId(colorId);
+    const curActive = getActiveColorFromSelection(kind);
+    const shouldUnset = !id || (toggleIfSame && curActive === id);
+    const targetId = shouldUnset ? null : id;
+
+    if (targetId) {
+      if (kind === 'text') {
+        lastPickedTextColor = targetId;
+        activeTextColor = targetId;
+      } else {
+        lastPickedHighlightColor = targetId;
+        activeHighlightColor = targetId;
+      }
+      recordRecentColor(kind, targetId);
+    } else if (kind === 'text') {
+      activeTextColor = null;
+    } else {
+      activeHighlightColor = null;
+    }
+    setColorIndicatorClass(kind, targetId);
+
+    if (mode !== 'wysiwyg') {
+      applyColorToSource(kind, targetId);
+      return;
+    }
+
+    // 同步恢复编辑器焦点，避免异步 rAF 聚焦在选色后冲掉 storedMarks
+    if (tiptap.view && !tiptap.view.hasFocus()) {
+      try { tiptap.view.focus(); } catch {}
+    }
+
+    const { state } = tiptap;
+
+    if (state.selection.empty) {
+      const markName = kind === 'text' ? 'textColor' : 'highlight';
+      const markType = state.schema.marks[markName];
+      if (markType) {
+        pendingTypingColors[kind] = shouldUnset ? 'clear' : targetId;
+        pendingTypingColors.used = false;
+        pendingTypingColors.armedAt = Date.now();
+        const baseMarks = state.storedMarks || state.selection.$from.marks();
+        const nextMarks = baseMarks.filter((m) => m.type !== markType);
+        if (!shouldUnset && targetId) {
+          nextMarks.push(markType.create({ color: targetId }));
+        }
+        tiptap.view.dispatch(state.tr.setStoredMarks(nextMarks).setMeta(PENDING_COLOR_META, true));
+      }
+      syncColorIndicatorsUI();
+      return;
+    }
+
+    pendingTypingColors[kind] = shouldUnset ? 'clear' : targetId;
+    pendingTypingColors.used = false;
+    pendingTypingColors.armedAt = Date.now();
+    const ch = tiptap.chain();
+    if (kind === 'text') {
+      if (shouldUnset) ch.unsetTextColor().run();
+      else ch.setTextColor(targetId).run();
+    } else {
+      if (shouldUnset) ch.unsetHighlight().run();
+      else ch.setHighlight({ color: targetId }).run();
+    }
+    syncColorIndicatorsUI();
+  }
+
+  colorMenu.addEventListener('mousedown', (e) => {
+    const swatchBtn = e.target.closest('[data-se-color-val]');
+    if (!swatchBtn || !colorMenuKind) return;
+    // mousedown 阶段仅阻止编辑器失焦并保持面板挂载，避免 mouseup 穿透点到下方正文移动光标
+    e.preventDefault();
+    e.stopPropagation();
+  });
+
+  colorMenu.addEventListener('click', (e) => {
+    const swatchBtn = e.target.closest('[data-se-color-val]');
+    if (!swatchBtn || !colorMenuKind) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const kind = colorMenuKind;
+    const rawVal = swatchBtn.getAttribute('data-se-color-val');
+    closeColorMenu();
+    applyColor(kind, rawVal === 'default' ? null : rawVal, false);
+  });
+
+  document.addEventListener('mousedown', handleDocMouseDown);
+  document.addEventListener('keydown', handleDocKeyDown);
+  toolbar.addEventListener('scroll', () => {
+    closeHeadingMenu();
+    closeColorMenu();
+    closeAlignMenu();
+    closeMoreMenu();
+  });
+
+  function hideTableControls() {
+    tableBar.classList.add('hidden');
+    tableAddColBtn.classList.add('hidden');
+    tableAddRowBtn.classList.add('hidden');
+  }
+
+  function findActiveTableElement() {
+    try {
+      const sel = tiptap.state.selection;
+      const domAt = tiptap.view.domAtPos(sel.from);
+      let node = domAt && domAt.node;
+      if (node && node.nodeType === 3) node = node.parentElement;
+      if (node && typeof node.closest === 'function') {
+        return node.closest('table');
+      }
+    } catch {}
+    return null;
+  }
+
+  function syncTableBarStates() {
+    const cellAttrs = tiptap.getAttributes('tableCell');
+    const headAttrs = tiptap.getAttributes('tableHeader');
+    const curAlign = (headAttrs && headAttrs.textAlign) || (cellAttrs && cellAttrs.textAlign) || 'left';
+    const alignMap = [
+      ['colAlignLeft', curAlign === 'left' || (curAlign !== 'center' && curAlign !== 'right')],
+      ['colAlignCenter', curAlign === 'center'],
+      ['colAlignRight', curAlign === 'right'],
+    ];
+    alignMap.forEach(([act, active]) => {
+      const b = tableBar.querySelector('[data-se-tbl="' + act + '"]');
+      if (b) {
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+    });
+
+    // 判断当前表格首行是否为表头行
+    let hasHeaderRow = false;
+    try {
+      const $from = tiptap.state.selection.$from;
+      for (let d = $from.depth; d >= 0; d -= 1) {
+        if ($from.node(d).type.name === 'table') {
+          const firstRow = $from.node(d).firstChild;
+          hasHeaderRow = !!(firstRow && firstRow.firstChild && firstRow.firstChild.type.name === 'tableHeader');
+          break;
+        }
+      }
+    } catch {}
+    const headBtn = tableBar.querySelector('[data-se-tbl="toggleHeaderRow"]');
+    if (headBtn) {
+      headBtn.classList.toggle('is-active', hasHeaderRow);
+      headBtn.setAttribute('aria-pressed', hasHeaderRow ? 'true' : 'false');
+    }
+
+    const mergeBtn = tableBar.querySelector('[data-se-tbl="mergeOrSplit"]');
+    if (mergeBtn) {
+      let canMergeOrSplit = false;
+      try {
+        canMergeOrSplit = !!(tiptap.can().mergeCells() || tiptap.can().splitCell());
+      } catch {}
+      mergeBtn.disabled = !canMergeOrSplit;
+      mergeBtn.classList.toggle('is-disabled', !canMergeOrSplit);
+    }
+  }
+
+  function positionTableControls() {
+    const tblEl = findActiveTableElement();
+    if (!tblEl) {
+      hideTableControls();
+      return;
+    }
+    tableBar.classList.remove('hidden');
+    tableAddColBtn.classList.remove('hidden');
+    tableAddRowBtn.classList.remove('hidden');
+    syncTableBarStates();
+
+    try {
+      const hostRect = hostEl.getBoundingClientRect();
+      const tblRect = tblEl.getBoundingClientRect();
+      if (!hostRect.width || !tblRect.width) {
+        tableBar.style.transform = 'translate3d(12px,42px,0)';
+        tableAddColBtn.style.transform = 'translate3d(260px,80px,0)';
+        tableAddRowBtn.style.transform = 'translate3d(120px,140px,0)';
+        return;
+      }
+      const barWidth = tableBar.offsetWidth || 380;
+      const barHeight = tableBar.offsetHeight || 36;
+      const barX = Math.max(8, Math.min(hostRect.width - barWidth - 8, tblRect.left - hostRect.left));
+      const barY = Math.max(40, tblRect.top - hostRect.top - barHeight - 6);
+      tableBar.style.transform = 'translate3d(' + Math.round(barX) + 'px,' + Math.round(barY) + 'px,0)';
+
+      const colX = Math.min(hostRect.width - 24, Math.max(8, tblRect.right - hostRect.left + 4));
+      const colY = Math.max(40, tblRect.top - hostRect.top + tblRect.height / 2 - 12);
+      tableAddColBtn.style.transform = 'translate3d(' + Math.round(colX) + 'px,' + Math.round(colY) + 'px,0)';
+
+      const rowX = Math.max(8, Math.min(hostRect.width - 32, tblRect.left - hostRect.left + tblRect.width / 2 - 12));
+      const rowY = tblRect.bottom - hostRect.top + 4;
+      tableAddRowBtn.style.transform = 'translate3d(' + Math.round(rowX) + 'px,' + Math.round(rowY) + 'px,0)';
+    } catch {
+      tableBar.style.transform = 'translate3d(12px,42px,0)';
+    }
+  }
+
   function updateContextualBars() {
     if (mode !== 'wysiwyg') {
       bubbleMenu.classList.add('hidden');
-      tableBar.classList.add('hidden');
+      hideTableControls();
       return;
     }
     const inTable = tiptap.isActive('table');
-    tableBar.classList.toggle('hidden', !inTable);
+    if (inTable) {
+      positionTableControls();
+    } else {
+      hideTableControls();
+    }
 
     const sel = tiptap.state.selection;
     if (sel.empty || !tiptap.isFocused) {
@@ -964,6 +2679,16 @@ export function createMarkdownEditor(hostEl, options = {}) {
     } catch {
       bubbleMenu.classList.add('hidden');
     }
+  }
+
+  function handleWindowResize() {
+    if (destroyed) return;
+    if (mode === 'wysiwyg' && tiptap.isActive('table')) {
+      positionTableControls();
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', handleWindowResize);
   }
 
   const slashState = { open: false, query: '', from: 0, activeIndex: 0, items: [] };
@@ -1133,9 +2858,19 @@ export function createMarkdownEditor(hostEl, options = {}) {
   }
 
   function openLinkModal() {
+    const existingHref = mode === 'wysiwyg' && tiptap.isActive('link')
+      ? String((tiptap.getAttributes('link') || {}).href || '')
+      : '';
     const applyHref = (href) => {
       const clean = String(href || '').trim();
-      if (!clean || !/^https?:\/\//i.test(clean)) return false;
+      if (!clean) {
+        if (mode === 'wysiwyg' && existingHref) {
+          tiptap.chain().focus().extendMarkRange('link').unsetLink().run();
+          return true;
+        }
+        return false;
+      }
+      if (!/^https?:\/\//i.test(clean)) return false;
       if (mode === 'wysiwyg') {
         tiptap.chain().focus().extendMarkRange('link').setLink({ href: clean, target: '_blank', rel: 'noopener noreferrer' }).run();
       } else {
@@ -1144,17 +2879,18 @@ export function createMarkdownEditor(hostEl, options = {}) {
       return true;
     };
     openModal({
-      title: '插入超链接',
-      confirmText: '插入链接',
+      title: existingHref ? '编辑或移除超链接' : '插入超链接',
+      confirmText: existingHref ? '确定' : '插入链接',
       contentHtml:
         '<div class="project-modal-field cme-modal-field">' +
-          '<label for="se-link-url">链接地址（仅支持 http:// 或 https://）</label>' +
-          '<input type="url" id="se-link-url" placeholder="https://example.com" value="https://">' +
+          '<label for="se-link-url">' + (existingHref ? '链接地址（留空确认可移除当前链接）' : '链接地址（仅支持 http:// 或 https://）') + '</label>' +
+          '<input type="url" id="se-link-url" placeholder="https://example.com" value="' + escapeHtml(existingHref || 'https://') + '">' +
         '</div>' +
         '<div class="project-modal-status cme-modal-status" id="se-link-status"></div>',
       onConfirm(body) {
         const val = ((body.querySelector('#se-link-url') || {}).value || '').trim();
         const st = body.querySelector('#se-link-status');
+        if (!val && existingHref) return applyHref('');
         if (!/^https?:\/\/\S+/i.test(val)) {
           if (st) { st.textContent = '请输入以 http:// 或 https:// 开头的完整网址'; st.className = 'project-modal-status cme-modal-status is-error'; }
           return false;
@@ -1173,6 +2909,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       contentHtml:
         '<div class="project-modal-help-list cme-modal-help-list">' +
           '<div class="project-modal-help-item cme-modal-help-item"><span>原地保存草稿</span><code>Ctrl+S</code></div>' +
+          '<div class="project-modal-help-item cme-modal-help-item"><span>切换正文 / 标题 1–6</span><code>Alt+Ctrl+0~6</code></div>' +
           '<div class="project-modal-help-item cme-modal-help-item"><span>唤出斜杠指令菜单</span><code>/</code></div>' +
           '<div class="project-modal-help-item cme-modal-help-item"><span>加粗 / 斜体</span><code>**文字**</code> / <code>*文字*</code></div>' +
           '<div class="project-modal-help-item cme-modal-help-item"><span>荧光高亮</span><code>==重点==</code></div>' +
@@ -1208,7 +2945,82 @@ export function createMarkdownEditor(hostEl, options = {}) {
     scheduleSplitPreview();
   }
 
+  function syncModeButtonsUI() {
+    const modeBtns = hostEl.querySelectorAll('[data-se-mode]');
+    Array.prototype.forEach.call(modeBtns, (btn) => {
+      const active = btn.getAttribute('data-se-mode') === mode;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function exportMarkdownFile() {
+    const md = getValue();
+    if (typeof opts.onExportMarkdown === 'function') {
+      opts.onExportMarkdown(md);
+      return;
+    }
+    if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return;
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = String(opts.exportFileName || 'document.md');
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function printCurrentMarkdown() {
+    const md = getValue();
+    if (typeof opts.onPrint === 'function') {
+      opts.onPrint(md);
+      return;
+    }
+    printMarkdownArticle({
+      title: String(opts.printTitle || '文档'),
+      markdown: md,
+      renderMathML: opts.renderMathML,
+      calloutLabels: opts.calloutLabels,
+      contentClassName,
+    });
+  }
+
+  function toggleInlineFormat(markName) {
+    if (tiptap.view && !tiptap.view.hasFocus()) {
+      try { tiptap.view.focus(); } catch {}
+    }
+    const { state } = tiptap;
+    const markType = state.schema.marks[markName];
+    if (!markType) return;
+
+    if (state.selection.empty) {
+      const baseMarks = state.storedMarks || state.selection.$from.marks();
+      const currentlyActive = baseMarks.some((m) => m.type === markType);
+      const nextOn = !currentlyActive;
+      pendingInlineFormats[markName] = nextOn ? 'on' : 'off';
+      const nextMarks = baseMarks.filter((m) => m.type !== markType);
+      if (nextOn) nextMarks.push(markType.create());
+      tiptap.view.dispatch(state.tr.setStoredMarks(nextMarks).setMeta(PENDING_COLOR_META, true));
+      syncActiveMarksUI();
+      return;
+    }
+
+    pendingInlineFormats[markName] = undefined;
+    const ch = tiptap.chain();
+    if (markName === 'bold') ch.toggleBold().run();
+    else if (markName === 'italic') ch.toggleItalic().run();
+    else if (markName === 'strike') ch.toggleStrike().run();
+    else if (markName === 'code') ch.toggleCode().run();
+    syncActiveMarksUI();
+  }
+
   function execCommand(cmd) {
+    if (cmd === 'paragraph') { applyHeadingLevel(0); return; }
+    if (/^h[1-6]$/.test(cmd)) { applyHeadingLevel(parseInt(cmd.slice(1), 10)); return; }
+    if (cmd === 'textColor') { applyColor('text', activeTextColor ? null : lastPickedTextColor, false); return; }
+    if (cmd === 'highlight') { applyColor('highlight', activeHighlightColor ? null : lastPickedHighlightColor, false); return; }
+    if (cmd === 'exportMd') { exportMarkdownFile(); return; }
+    if (cmd === 'printPdf') { printCurrentMarkdown(); return; }
     if (cmd === 'image') {
       if (typeof opts.onUploadImage !== 'function') {
         notify(labels.noImageUploadHandler);
@@ -1225,7 +3037,6 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
     if (mode !== 'wysiwyg') {
       const snippets = {
-        h1: '\n# ', h2: '\n## ', h3: '\n### ',
         bold: '**加粗文字**', italic: '*斜体文字*', strike: '~~删除线~~',
         highlight: '==高亮重点==', inlineCode: '`代码`',
         bullet: '\n- 列表项', ordered: '\n1. 列表项', task: '\n- [ ] 待办事项',
@@ -1242,18 +3053,15 @@ export function createMarkdownEditor(hostEl, options = {}) {
       return;
     }
 
+    if (cmd === 'bold') { toggleInlineFormat('bold'); return; }
+    if (cmd === 'italic') { toggleInlineFormat('italic'); return; }
+    if (cmd === 'strike') { toggleInlineFormat('strike'); return; }
+    if (cmd === 'inlineCode') { toggleInlineFormat('code'); return; }
+
     const ch = tiptap.chain().focus();
     switch (cmd) {
       case 'undo': ch.undo().run(); break;
       case 'redo': ch.redo().run(); break;
-      case 'h1': ch.toggleHeading({ level: 1 }).run(); break;
-      case 'h2': ch.toggleHeading({ level: 2 }).run(); break;
-      case 'h3': ch.toggleHeading({ level: 3 }).run(); break;
-      case 'bold': ch.toggleBold().run(); break;
-      case 'italic': ch.toggleItalic().run(); break;
-      case 'strike': ch.toggleStrike().run(); break;
-      case 'highlight': ch.toggleHighlight().run(); break;
-      case 'inlineCode': ch.toggleCode().run(); break;
       case 'bullet': ch.toggleBulletList().run(); break;
       case 'ordered': ch.toggleOrderedList().run(); break;
       case 'task': ch.toggleTaskList().run(); break;
@@ -1275,6 +3083,18 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
   function bindToolbarClicks(container) {
     container.addEventListener('mousedown', (e) => {
+      const colorTrigger = e.target.closest('[data-se-color-trigger]');
+      if (colorTrigger) {
+        e.preventDefault();
+        toggleColorMenu(colorTrigger.getAttribute('data-se-color-trigger'), colorTrigger.closest('[data-se-color-split]'));
+        return;
+      }
+      const modeBtn = e.target.closest('[data-se-mode]');
+      if (modeBtn) {
+        e.preventDefault();
+        setMode(modeBtn.getAttribute('data-se-mode'));
+        return;
+      }
       const btn = e.target.closest('[data-se-cmd]');
       if (!btn) return;
       e.preventDefault();
@@ -1285,20 +3105,77 @@ export function createMarkdownEditor(hostEl, options = {}) {
   bindToolbarClicks(bubbleMenu);
   bindToolbarClicks(mobileBar);
 
-  tableBar.addEventListener('mousedown', (e) => {
-    const btn = e.target.closest('[data-se-tbl]');
-    if (!btn) return;
-    e.preventDefault();
-    const act = btn.getAttribute('data-se-tbl');
-    const ch = tiptap.chain().focus();
+  function selectTableBoundaryCell(edge) {
+    const $from = tiptap.state.selection.$from;
+    for (let d = $from.depth; d >= 0; d -= 1) {
+      if ($from.node(d).type.name === 'table') {
+        const tbl = $from.node(d);
+        const tblPos = $from.before(d);
+        if (edge === 'lastRow') {
+          let rowPos = tblPos + 1;
+          for (let r = 0; r < tbl.childCount - 1; r += 1) {
+            rowPos += tbl.child(r).nodeSize;
+          }
+          // tableRow (+1) -> tableCell/tableHeader (+1) -> paragraph (+1)
+          tiptap.commands.setTextSelection(rowPos + 3);
+          return true;
+        }
+        if (edge === 'lastCol') {
+          const firstRow = tbl.firstChild;
+          if (!firstRow) return false;
+          let cPos = tblPos + 2;
+          for (let c = 0; c < firstRow.childCount - 1; c += 1) {
+            cPos += firstRow.child(c).nodeSize;
+          }
+          // tableHeader/tableCell (+1) -> paragraph (+1)
+          tiptap.commands.setTextSelection(cPos + 2);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function runTableAction(act) {
+    if (!act || mode !== 'wysiwyg') return;
+    if (tiptap.view && !tiptap.view.hasFocus()) {
+      try { tiptap.view.focus(); } catch {}
+    }
+    const ch = tiptap.chain();
     if (act === 'addRowBefore') ch.addRowBefore().run();
     else if (act === 'addRowAfter') ch.addRowAfter().run();
     else if (act === 'deleteRow') ch.deleteRow().run();
     else if (act === 'addColBefore') ch.addColumnBefore().run();
     else if (act === 'addColAfter') ch.addColumnAfter().run();
     else if (act === 'deleteCol') ch.deleteColumn().run();
+    else if (act === 'colAlignLeft') ch.setTableColumnAlign('left').run();
+    else if (act === 'colAlignCenter') ch.setTableColumnAlign('center').run();
+    else if (act === 'colAlignRight') ch.setTableColumnAlign('right').run();
+    else if (act === 'toggleHeaderRow') ch.toggleHeaderRow().run();
+    else if (act === 'mergeOrSplit') ch.mergeOrSplit().run();
     else if (act === 'deleteTable') ch.deleteTable().run();
-  });
+    else if (act === 'appendRowEnd') {
+      selectTableBoundaryCell('lastRow');
+      tiptap.chain().addRowAfter().run();
+    } else if (act === 'appendColEnd') {
+      selectTableBoundaryCell('lastCol');
+      tiptap.chain().addColumnAfter().run();
+    }
+    updateContextualBars();
+  }
+
+  function bindTableActionClicks(el) {
+    el.addEventListener('mousedown', (e) => {
+      const btn = e.target.closest('[data-se-tbl]');
+      if (!btn || btn.disabled) return;
+      e.preventDefault();
+      e.stopPropagation();
+      runTableAction(btn.getAttribute('data-se-tbl'));
+    });
+  }
+  bindTableActionClicks(tableBar);
+  bindTableActionClicks(tableAddColBtn);
+  bindTableActionClicks(tableAddRowBtn);
 
   fileInput.addEventListener('change', () => {
     if (fileInput.files && fileInput.files[0]) {
@@ -1348,6 +3225,9 @@ export function createMarkdownEditor(hostEl, options = {}) {
     if (typeof opts.onOutlineChange === 'function') {
       opts.onOutlineChange(extractHeadings());
     }
+    syncHeadingTriggerUI();
+    syncAlignTriggerUI();
+    syncActiveMarksUI();
   }
 
   function setMode(nextMode) {
@@ -1364,8 +3244,12 @@ export function createMarkdownEditor(hostEl, options = {}) {
     sourceWrap.classList.toggle('hidden', mode === 'wysiwyg');
     splitPreviewWrap.classList.toggle('hidden', mode !== 'split');
     bubbleMenu.classList.add('hidden');
+    closeHeadingMenu();
+    closeColorMenu();
+    closeAlignMenu();
+    closeMoreMenu();
     closeSlashMenu();
-    tableBar.classList.add('hidden');
+    hideTableControls();
 
     suppressChange = true;
     try {
@@ -1378,12 +3262,17 @@ export function createMarkdownEditor(hostEl, options = {}) {
           renderMarkdownSafe(splitPreviewWrap, currentMd, {
             renderMathML: opts.renderMathML,
             calloutLabels: opts.calloutLabels,
+            onResolveVideoPoster: opts.onResolveVideoPoster,
           });
         }
       }
     } finally {
       suppressChange = false;
     }
+    syncModeButtonsUI();
+    syncHeadingTriggerUI();
+    syncAlignTriggerUI();
+    syncActiveMarksUI();
     if (typeof opts.onModeChange === 'function') opts.onModeChange(mode);
     if (typeof opts.onOutlineChange === 'function') opts.onOutlineChange(extractHeadings());
     return mode;
@@ -1411,6 +3300,16 @@ export function createMarkdownEditor(hostEl, options = {}) {
   function destroy() {
     destroyed = true;
     clearTimeout(splitPreviewTimer);
+    closeHeadingMenu();
+    closeColorMenu();
+    closeAlignMenu();
+    closeMoreMenu();
+    hideTableControls();
+    document.removeEventListener('mousedown', handleDocMouseDown);
+    document.removeEventListener('keydown', handleDocKeyDown);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('resize', handleWindowResize);
+    }
     if (typeof window !== 'undefined' && window.visualViewport && typeof window.visualViewport.removeEventListener === 'function') {
       window.visualViewport.removeEventListener('resize', syncMobileViewportBar);
       window.visualViewport.removeEventListener('scroll', syncMobileViewportBar);
@@ -1421,6 +3320,10 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
   if (typeof opts.value === 'string' && opts.value.length > 0) {
     setValue(opts.value);
+  } else {
+    syncHeadingTriggerUI();
+    syncAlignTriggerUI();
+    syncActiveMarksUI();
   }
 
   return {
@@ -1448,6 +3351,8 @@ export { defaultOpenModal, defaultPrompt, defaultNotify };
 export const CunzaiMarkdownEditor = {
   create: createMarkdownEditor,
   compressImageForUpload,
+  HEADING_OPTIONS,
+  ALIGN_OPTIONS,
   SLASH_COMMANDS,
   DEFAULT_EDITOR_LABELS,
   SE_ICONS,

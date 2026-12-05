@@ -8,28 +8,13 @@
   <link rel="stylesheet" href="../dist/css/editor.css">
   <style>
     body { margin: 0; background: #f6f7f9; color: #0f172a; font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
-    .demo-bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 20px; background: #fff; border-bottom: 1px solid #e2e8f0; }
-    .demo-title { font-weight: 700; font-size: 16px; }
-    .demo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    .demo-btn { padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #334155; font-size: 13px; cursor: pointer; }
-    .demo-btn.is-active { border-color: #2563eb; background: #eff6ff; color: #2563eb; font-weight: 600; }
     .demo-shell { max-width: 1120px; margin: 20px auto; padding: 0 16px 48px; display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 16px; }
-    .demo-side { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; align-self: start; position: sticky; top: 68px; }
+    .demo-side { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; align-self: start; position: sticky; top: 20px; }
     .demo-side h4 { margin: 0 0 10px; font-size: 13px; color: #64748b; }
     @media (max-width: 900px) { .demo-shell { grid-template-columns: 1fr; } .demo-side { position: static; } }
   </style>
 </head>
 <body>
-  <header class="demo-bar">
-    <div class="demo-title">cunzaimarkdown 独立演示台</div>
-    <div class="demo-actions">
-      <button type="button" class="demo-btn is-active" data-mode="wysiwyg">所见即所得</button>
-      <button type="button" class="demo-btn" data-mode="split">分屏预览</button>
-      <button type="button" class="demo-btn" data-mode="source">纯源码</button>
-      <button type="button" class="demo-btn" id="btn-export-md">导出 .md</button>
-      <button type="button" class="demo-btn" id="btn-print-pdf">打印 / PDF</button>
-    </div>
-  </header>
   <main class="demo-shell">
     <div id="editor-host"></div>
     <aside class="demo-side">
@@ -72,6 +57,8 @@
         preset: 'full',
         initialMode: 'wysiwyg',
         value: sample,
+        printTitle: '演示文稿',
+        exportFileName: 'document.md',
         onOutlineChange: function (headings) {
           outlineHost.innerHTML = headings.length
             ? '<ul class="md-outline-list">' + headings.map(function (h) {
@@ -82,30 +69,6 @@
         onUploadImage: function (file) {
           return Promise.resolve({ url: URL.createObjectURL(file) });
         },
-      });
-
-      document.querySelectorAll('[data-mode]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var next = btn.getAttribute('data-mode');
-          editor.setMode(next);
-          document.querySelectorAll('[data-mode]').forEach(function (b) {
-            b.classList.toggle('is-active', b.getAttribute('data-mode') === next);
-          });
-        });
-      });
-
-      document.getElementById('btn-export-md').addEventListener('click', function () {
-        var blob = new Blob([editor.getValue()], { type: 'text/markdown;charset=utf-8' });
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = 'document.md';
-        a.click();
-        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-      });
-
-      document.getElementById('btn-print-pdf').addEventListener('click', function () {
-        window.printMarkdownArticle({ title: '演示文稿', markdown: editor.getValue() });
       });
     })();
   </script>

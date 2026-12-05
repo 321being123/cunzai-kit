@@ -17,3 +17,4 @@
    ```
    必须全部通过（构建 + TypeScript 类型检查 + 全量自动化测试），且使用精确 `git add <文件>` 提交。
 5. **跨项目协同**：任何上游变更同步回下游业务项目必须遵守 `.agents/skills/md-editor-upstream/SKILL.md`，通过 `npm.cmd run sync:site` / `npm.cmd run sync:csb` 生成带 SHA256 的 `manifest.json`。
+6. **版本号管理**：默认只能递增最低位版本号（补丁位 `x.y.Z`）；主版本号（`X`）与次版本号（`Y`）严禁自行递增，必须由用户明确决定后方可修改。

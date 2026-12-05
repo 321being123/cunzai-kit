@@ -205,6 +205,7 @@ function parseYouTubeUrl(u) {
     canonicalUrl: watchUrl,
     watchUrl: watchUrl,
     embedUrl: embedUrl,
+    defaultPosterUrl: 'https://i.ytimg.com/vi/' + encodeURIComponent(id) + '/hqdefault.jpg',
   };
 }
 
@@ -271,27 +272,50 @@ function sanitizeVideoTitle(title) {
     .slice(0, 120);
 }
 
-function formatVideoDirective(url, title) {
+// 仅放行安全封面地址：https:// 外链、站内根路径 /... 或合法静态图 data:image/
+function sanitizePosterUrl(rawUrl) {
+  var s = String(rawUrl == null ? '' : rawUrl).trim();
+  if (!s || /[\r\n\t"<>`']/.test(s)) return '';
+  if (s.indexOf('//') === 0) s = 'https:' + s;
+  if (s.indexOf('/') === 0 && s.indexOf('//') !== 0) {
+    return s.slice(0, 1024);
+  }
+  if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) {
+    return s;
+  }
+  try {
+    var u = new URL(s);
+    if (u.protocol !== 'https:' || u.username || u.password) return '';
+    return u.toString().slice(0, 1024);
+  } catch (e) {
+    return '';
+  }
+}
+
+function formatVideoDirective(url, title, poster) {
   var parsed = parseVideoUrl(url);
   if (!parsed) return '';
   var cleanTitle = sanitizeVideoTitle(title);
-  if (cleanTitle) {
-    return '@[video](' + parsed.canonicalUrl + ' "' + cleanTitle + '")';
-  }
-  return '@[video](' + parsed.canonicalUrl + ')';
+  var cleanPoster = sanitizePosterUrl(poster);
+  var out = '@[video](' + parsed.canonicalUrl;
+  if (cleanTitle) out += ' "' + cleanTitle + '"';
+  if (cleanPoster) out += ' poster="' + cleanPoster + '"';
+  return out + ')';
 }
 
-// 解析独占一行的 @[video](https://... "可选标题")
+// 解析独占一行的 @[video](https://... "可选标题" poster="可选封面")
 function parseVideoDirectiveLine(line) {
   var s = String(line == null ? '' : line).trim();
-  var m = s.match(/^@\[video\]\(\s*(\S+?)(?:\s+"([^"\r\n]*)")?\s*\)$/);
+  var m = s.match(/^@\[video\]\(\s*(\S+?)(?:\s+"([^"\r\n]*)")?(?:\s+(?:poster|cover)="([^"\r\n]+)")?\s*\)$/);
   if (!m) return null;
   var media = parseVideoUrl(m[1]);
   if (!media) return null;
+  var poster = sanitizePosterUrl(m[3] || '');
   return {
     raw: s,
     url: m[1],
     title: sanitizeVideoTitle(m[2] || ''),
+    poster: poster,
     media: media,
   };
 }
@@ -325,6 +349,7 @@ export {
   parseVideoDirectiveLine,
   extractAttachmentIdsFromMarkdown,
   sanitizeVideoTitle,
+  sanitizePosterUrl,
 };
 
 export const MdMedia = {
@@ -337,5 +362,6 @@ export const MdMedia = {
   parseVideoDirectiveLine,
   extractAttachmentIdsFromMarkdown,
   sanitizeVideoTitle,
+  sanitizePosterUrl,
 };
 export default MdMedia;

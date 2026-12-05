@@ -91,3 +91,72 @@ test('extractAttachmentIdsFromMarkdown 支持默认前缀与自定义前缀', ()
   assert.deepEqual(extractAttachmentIdsFromMarkdown(md, '/api/v1/files/'), [uuid2]);
   assert.ok(MdMedia && MdRoundtrip);
 });
+
+test('字体颜色、高亮底色与渐变色往返解析序列化保持无损且兼容默认高亮', () => {
+  const md = '正文 <span class="cme-fg-df2a3f">红字</span> 与 <mark class="cme-bg-e6f4d4">绿底</mark> 与 <span class="cme-fg-grad-ocean">渐变</span> 与 ==默认黄==';
+  const doc = markdownToTiptapDoc(md);
+  assert.equal(tiptapDocToMarkdown(doc, md, false), md);
+  // 强制重序列化（移除 cleanHash 触发完整序列化）
+  const cloned = JSON.parse(JSON.stringify(doc));
+  cloned.content[0].attrs.cleanHash = null;
+  const reserialized = tiptapDocToMarkdown(cloned, md, true).trim();
+  assert.ok(reserialized.includes('<span class="cme-fg-df2a3f">红字</span>'));
+  assert.ok(reserialized.includes('<mark class="cme-bg-e6f4d4">绿底</mark>'));
+  assert.ok(reserialized.includes('<span class="cme-fg-grad-ocean">渐变</span>'));
+  assert.ok(reserialized.includes('==默认黄=='));
+});
+
+test('视频封面 poster 解析/校验/YouTube 默认封面与往返保真', () => {
+  const yt = parseVideoUrl('https://youtu.be/dQw4w9WgXcQ?t=15');
+  assert.equal(yt.defaultPosterUrl, 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+
+  assert.equal(MdMedia.sanitizePosterUrl('javascript:alert(1)'), '');
+  assert.equal(MdMedia.sanitizePosterUrl('https://cdn.example.com/cover.webp'), 'https://cdn.example.com/cover.webp');
+  assert.equal(MdMedia.sanitizePosterUrl('/uploads/cover.jpg'), '/uploads/cover.jpg');
+
+  const md = '@[video](https://www.bilibili.com/video/BV1bvMHz7EVJ/?t=30 "B站示例视频" poster="https://cdn.example.com/bili-cover.jpg")';
+  const doc = markdownToTiptapDoc(md);
+  assert.equal(doc.content[0].attrs.poster, 'https://cdn.example.com/bili-cover.jpg');
+  assert.equal(tiptapDocToMarkdown(doc, md, false), md);
+  const cloned = JSON.parse(JSON.stringify(doc));
+  cloned.content[0].attrs.cleanHash = null;
+  assert.equal(tiptapDocToMarkdown(cloned, md, true).trim(), md);
+});
+
+test('段落与标题对齐方式（居中/右对齐/两端对齐）往返保真与左对齐纯 Markdown 归一', () => {
+  const md = [
+    '<h2 class="cme-align-center">居中标题</h2>',
+    '',
+    '<p class="cme-align-right">右对齐 **加粗** 与 ==重点==</p>',
+    '',
+    '<p class="cme-align-justify">两端对齐段落</p>',
+  ].join('\n');
+  const doc = markdownToTiptapDoc(md);
+  assert.equal(doc.content[0].type, 'heading');
+  assert.equal(doc.content[0].attrs.textAlign, 'center');
+  assert.equal(doc.content[1].type, 'paragraph');
+  assert.equal(doc.content[1].attrs.textAlign, 'right');
+  assert.equal(doc.content[2].attrs.textAlign, 'justify');
+  assert.equal(tiptapDocToMarkdown(doc, md, false), md);
+
+  const cloned = JSON.parse(JSON.stringify(doc));
+  cloned.content.forEach((n) => { n.attrs.cleanHash = null; });
+  const out = tiptapDocToMarkdown(cloned, md, true).trim();
+  assert.ok(out.includes('<h2 class="cme-align-center">居中标题</h2>'));
+  assert.ok(out.includes('<p class="cme-align-right">右对齐 **加粗** 与 ==重点==</p>'));
+  assert.ok(out.includes('<p class="cme-align-justify">两端对齐段落</p>'));
+});
+
+test('GFM 表格列对齐（左/中/右）往返保真', () => {
+  const md = [
+    '| 指标 | 状态 | 数值 |',
+    '| --- | :---: | ---: |',
+    '| 营收 | 增长 | 100 |',
+  ].join('\n');
+  const doc = markdownToTiptapDoc(md);
+  assert.equal(doc.content[0].content[0].content[1].attrs.textAlign, 'center');
+  assert.equal(doc.content[0].content[0].content[2].attrs.textAlign, 'right');
+  const cloned = JSON.parse(JSON.stringify(doc));
+  cloned.content[0].attrs.cleanHash = null;
+  assert.equal(tiptapDocToMarkdown(cloned, md, true).trim(), md);
+});
