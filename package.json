@@ -1,0 +1,86 @@
+{
+  "name": "cunzaimarkdown",
+  "version": "1.0.0",
+  "description": "Standalone zero-framework CSP-compliant dual-mode Markdown editor & safe reader (Tiptap Headless + lossless roundtrip + MathML KaTeX + sandboxed video embeds)",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist/",
+    "types/",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/esm/editor.js"
+    },
+    "./core": {
+      "types": "./types/core.d.ts",
+      "import": "./dist/esm/core.js",
+      "require": "./dist/cjs/core.cjs"
+    },
+    "./reader": {
+      "types": "./types/reader.d.ts",
+      "import": "./dist/esm/reader.js"
+    },
+    "./editor": {
+      "types": "./types/editor.d.ts",
+      "import": "./dist/esm/editor.js"
+    },
+    "./katex": {
+      "types": "./types/katex.d.ts",
+      "import": "./dist/esm/katex.js"
+    },
+    "./react": {
+      "types": "./types/react.d.ts",
+      "import": "./dist/esm/react.js"
+    },
+    "./editor.css": "./dist/css/editor.css",
+    "./reader.css": "./dist/css/reader.css"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "pack:tarball": "npm.cmd pack",
+    "sync:site": "node scripts/sync.mjs site",
+    "sync:csb": "node scripts/sync.mjs csb",
+    "test": "node --test test/*.test.mjs",
+    "check:types": "tsc --noEmit",
+    "verify": "npm.cmd run build && npm.cmd run check:types && npm.cmd run test"
+  },
+  "devDependencies": {
+    "@tiptap/core": "3.35.1",
+    "@tiptap/extension-highlight": "3.35.1",
+    "@tiptap/extension-image": "3.35.1",
+    "@tiptap/extension-list": "3.35.1",
+    "@tiptap/extension-table": "3.35.1",
+    "@tiptap/pm": "3.35.1",
+    "@tiptap/starter-kit": "3.35.1",
+    "@types/react": "^19.0.8",
+    "dompurify": "3.5.1",
+    "esbuild": "0.28.2",
+    "jsdom": "24.1.3",
+    "katex": "0.19.1",
+    "marked": "^15.0.0",
+    "react": "^19.0.0",
+    "typescript": "5.9.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/321being123/cunzaimarkdown.git"
+  }
+}
