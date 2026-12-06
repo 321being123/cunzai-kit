@@ -356,6 +356,28 @@ function buildCustomExtensions(vendor, ctxOpts) {
   // 兜底空选区选色与行内格式（加粗/斜体/删除线/行内代码）开关后的英文直输与中文 IME 上屏
   const PendingColorTypingExtension = Extension.create({
     name: 'cmePendingColorTyping',
+    priority: 1000,
+    addKeyboardShortcuts() {
+      const isHeadingOnlySelection = (stateObj) => {
+        const { selection, doc } = stateObj;
+        if (selection.empty) {
+          return !!(selection.$from && selection.$from.parent && selection.$from.parent.type && selection.$from.parent.type.name === 'heading');
+        }
+        let hasHeading = false;
+        let hasOther = false;
+        doc.nodesBetween(selection.from, selection.to, (node) => {
+          if (node.isTextblock) {
+            if (node.type.name === 'heading') hasHeading = true;
+            else hasOther = true;
+          }
+        });
+        return hasHeading && !hasOther;
+      };
+      return {
+        'Mod-b': () => isHeadingOnlySelection(this.editor.state),
+        'Mod-B': () => isHeadingOnlySelection(this.editor.state),
+      };
+    },
     addProseMirrorPlugins() {
       const pluginKey = new PluginKey('cmePendingColorTyping');
       return [
@@ -391,6 +413,7 @@ function buildCustomExtensions(vendor, ctxOpts) {
 
             function parentAllowsMark(parentNode, mType) {
               if (!mType || !parentNode || !parentNode.type) return false;
+              if (parentNode.type.name === 'heading' && mType.name === 'bold') return false;
               return typeof parentNode.type.allowsMarkType === 'function'
                 ? parentNode.type.allowsMarkType(mType)
                 : true;
@@ -1570,7 +1593,13 @@ export function createMarkdownEditor(hostEl, options = {}) {
       const segFrom = Math.max(from, pos);
       const segTo = Math.min(to, pos + node.nodeSize);
       if (segTo <= segFrom) return;
-      const allows = (mType) => !!(mType && parent && parent.type && (typeof parent.type.allowsMarkType !== 'function' || parent.type.allowsMarkType(mType)));
+      const allows = (mType) => !!(
+        mType
+        && parent
+        && parent.type
+        && !(parent.type.name === 'heading' && mType.name === 'bold')
+        && (typeof parent.type.allowsMarkType !== 'function' || parent.type.allowsMarkType(mType))
+      );
       if (hasPendingText && textColorType) {
         if (pendingTypingColors.text === 'clear') {
           tr.removeMark(segFrom, segTo, textColorType);
@@ -1605,7 +1634,13 @@ export function createMarkdownEditor(hostEl, options = {}) {
     if (modified) {
       pendingTypingColors.used = true;
       const curParent = state.selection.$from && state.selection.$from.parent;
-      const allowsCur = (mType) => !!(mType && curParent && curParent.type && (typeof curParent.type.allowsMarkType !== 'function' || curParent.type.allowsMarkType(mType)));
+      const allowsCur = (mType) => !!(
+        mType
+        && curParent
+        && curParent.type
+        && !(curParent.type.name === 'heading' && mType.name === 'bold')
+        && (typeof curParent.type.allowsMarkType !== 'function' || curParent.type.allowsMarkType(mType))
+      );
       let stored = (state.storedMarks || state.selection.$from.marks()).slice();
       if (hasPendingText && textColorType) {
         stored = stored.filter((m) => m.type !== textColorType);
@@ -1691,6 +1726,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     markDirtyAndNotify();
     syncHeadingTriggerUI();
     syncAlignTriggerUI();
+    syncActiveMarksUI();
     scheduleSplitPreview();
   });
 
@@ -1699,6 +1735,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       if (destroyed || mode === 'wysiwyg') return;
       syncHeadingTriggerUI();
       syncAlignTriggerUI();
+      syncActiveMarksUI();
     });
   });
 
@@ -1968,6 +2005,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     sourceTextarea.focus();
     markDirtyAndNotify();
     syncHeadingTriggerUI();
+    syncActiveMarksUI();
     scheduleSplitPreview();
   }
 
@@ -2038,14 +2076,39 @@ export function createMarkdownEditor(hostEl, options = {}) {
     ['link', 'link'],
   ];
 
+  function isSelectionInHeading() {
+    if (mode !== 'wysiwyg') {
+      return getCurrentHeadingLevel() > 0;
+    }
+    const { selection, doc } = tiptap.state;
+    if (selection.empty) {
+      return !!(selection.$from && selection.$from.parent && selection.$from.parent.type && selection.$from.parent.type.name === 'heading');
+    }
+    let hasHeading = false;
+    let hasOtherTextblock = false;
+    doc.nodesBetween(selection.from, selection.to, (node) => {
+      if (node.isTextblock) {
+        if (node.type.name === 'heading') hasHeading = true;
+        else hasOtherTextblock = true;
+      }
+    });
+    return hasHeading && !hasOtherTextblock;
+  }
+
   function syncActiveMarksUI() {
     const inWysiwyg = mode === 'wysiwyg';
+    const boldDisabled = isSelectionInHeading();
     ACTIVE_MARK_CMD_MAP.forEach(([cmd, tiptapName]) => {
-      const active = inWysiwyg && tiptap.isActive(tiptapName);
-      const btns = hostEl.querySelectorAll('.se-toolbar [data-se-cmd="' + cmd + '"], .se-bubble [data-se-cmd="' + cmd + '"]');
+      const disabled = cmd === 'bold' && boldDisabled;
+      const active = !disabled && inWysiwyg && tiptap.isActive(tiptapName);
+      const btns = hostEl.querySelectorAll('.se-toolbar [data-se-cmd="' + cmd + '"], .se-bubble [data-se-cmd="' + cmd + '"], .se-mobile-bar [data-se-cmd="' + cmd + '"]');
       Array.prototype.forEach.call(btns, (btn) => {
+        btn.disabled = disabled;
+        btn.classList.toggle('is-disabled', disabled);
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+        if (disabled) btn.setAttribute('aria-disabled', 'true');
+        else btn.removeAttribute('aria-disabled');
       });
     });
   }
@@ -3013,6 +3076,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   }
 
   function toggleInlineFormat(markName) {
+    if (markName === 'bold' && isSelectionInHeading()) return;
     if (tiptap.view && !tiptap.view.hasFocus()) {
       try { tiptap.view.focus(); } catch {}
     }
@@ -3073,6 +3137,8 @@ export function createMarkdownEditor(hostEl, options = {}) {
     if (cmd === 'video') { openVideoModal(); return; }
     if (cmd === 'help') { openHelpModal(); return; }
     if (cmd === 'link') { openLinkModal(); return; }
+
+    if (cmd === 'bold' && isSelectionInHeading()) return;
 
     if (mode !== 'wysiwyg') {
       const snippets = {
@@ -3135,7 +3201,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
         return;
       }
       const btn = e.target.closest('[data-se-cmd]');
-      if (!btn) return;
+      if (!btn || btn.disabled) return;
       e.preventDefault();
       execCommand(btn.getAttribute('data-se-cmd'));
     });

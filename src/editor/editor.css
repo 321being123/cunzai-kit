@@ -108,6 +108,20 @@
   background: var(--cme-active-bg, var(--cme-primary-soft));
   color: var(--cme-active-color, var(--cme-primary));
 }
+.se-tb-btn.is-disabled,
+.se-tb-btn:disabled {
+  opacity: 0.35;
+  color: #94a3b8;
+  border-color: transparent;
+  background: transparent;
+  cursor: not-allowed;
+}
+.se-tb-btn.is-disabled:hover,
+.se-tb-btn:disabled:hover {
+  border-color: transparent;
+  background: transparent;
+  color: #94a3b8;
+}
 .se-tb-btn.is-danger { color: #dc2626; }
 
 /* 段落与标题级别下拉选择器 */
@@ -623,6 +637,14 @@
 .se-split-preview > :first-child {
   margin-top: 0;
 }
+.se-prosemirror h1,
+.se-prosemirror h2,
+.se-prosemirror h3,
+.se-prosemirror h4,
+.se-prosemirror h5,
+.se-prosemirror h6 {
+  font-weight: 700;
+}
 .se-prosemirror table {
   border-collapse: collapse;
   width: 100%;
@@ -845,6 +867,16 @@
   border-color: var(--cme-active-border, var(--cme-primary-border));
   background: var(--cme-active-bg, var(--cme-primary-soft));
   color: var(--cme-active-color, var(--cme-primary));
+}
+.se-bubble button.is-disabled,
+.se-bubble button:disabled,
+.se-bubble button.is-disabled:hover,
+.se-bubble button:disabled:hover {
+  opacity: 0.35;
+  border-color: transparent;
+  background: transparent;
+  color: #94a3b8;
+  cursor: not-allowed;
 }
 
 .se-slash-menu {

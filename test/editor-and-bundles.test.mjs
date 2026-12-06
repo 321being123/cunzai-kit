@@ -731,34 +731,34 @@ test('选中删除线等行内格式后点击标题行/切换标题级别不应�
   const editor = window.CunzaiMarkdownEditor.create(host, { value: md });
   const { view } = editor._tiptap;
   const strikeBtn = host.querySelector('.se-toolbar [data-se-cmd="strike"]');
-  const boldBtn = host.querySelector('.se-toolbar [data-se-cmd="bold"]');
+  const italicBtn = host.querySelector('.se-toolbar [data-se-cmd="italic"]');
   const headingTrigger = host.querySelector('[data-se-heading-trigger]');
   const headingMenu = host.querySelector('.se-heading-menu');
 
-  // 1. 在普通段落点击开启删除线与加粗，然后点击跳转到顶部标题行：按钮与格式必须保持选中，不应直接取消选择
+  // 1. 在普通段落点击开启删除线与斜体，然后点击跳转到顶部标题行：按钮与格式必须保持选中，不应直接取消选择
   editor._tiptap.commands.setTextSelection(9);
   strikeBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-  boldBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  italicBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
   assert.equal(strikeBtn.classList.contains('is-active'), true, '开启删除线后按钮应高亮');
-  assert.equal(boldBtn.classList.contains('is-active'), true, '开启加粗后按钮应高亮');
+  assert.equal(italicBtn.classList.contains('is-active'), true, '开启斜体后按钮应高亮');
 
   // 点击进入标题行
   editor._tiptap.commands.setTextSelection(4);
   assert.equal(strikeBtn.classList.contains('is-active'), true, '点击标题行后删除线不应被自动取消选择');
   assert.equal(editor._tiptap.isActive('strike'), true, '点击标题行后 editor.isActive(strike) 应保持为 true');
-  assert.equal(boldBtn.classList.contains('is-active'), true, '点击标题行后加粗也不应被自动取消选择');
+  assert.equal(italicBtn.classList.contains('is-active'), true, '点击标题行后斜体也不应被自动取消选择');
 
   // 通过标题下拉将标题1切换为标题2，删除线仍保持选中
   headingTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
   headingMenu.querySelector('[data-se-heading-level="2"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
   assert.equal(strikeBtn.classList.contains('is-active'), true, '切换标题级别后删除线应保持选中');
 
-  // 在标题行输入文字（模拟无 mark 的中文 IME 上屏）应自动套用删除线与加粗
+  // 在标题行输入文字（模拟无 mark 的中文 IME 上屏）应自动套用删除线与斜体
   const stHeading = editor._tiptap.state;
   view.dispatch(stHeading.tr.insert(stHeading.selection.from, stHeading.schema.text('新字')));
   assert.ok(
-    editor.getValue().includes('~~**新字**~~') || editor.getValue().includes('**~~新字~~**'),
-    `在标题行新打字应保留删除线与加粗，实际: ${editor.getValue()}`,
+    editor.getValue().includes('~~*新字*~~') || editor.getValue().includes('*~~新字~~*'),
+    `在标题行新打字应保留删除线与斜体，实际: ${editor.getValue()}`,
   );
 
   // 2. 光标移入代码块时不应向代码块强行写入非法 mark；移回标题行后待命删除线自动恢复
@@ -769,11 +769,11 @@ test('选中删除线等行内格式后点击标题行/切换标题级别不应�
   editor._tiptap.commands.setTextSelection(2);
   assert.equal(strikeBtn.classList.contains('is-active'), true, '从代码块点回标题行后待命删除线应恢复');
 
-  // 3. 再次点击关闭删除线与加粗 -> 之后点击进入既有 ~~既有删除线~~ 仍应正确回显高亮（'off' 不应遮蔽其他位置既有格式）
+  // 3. 再次点击关闭删除线与斜体 -> 之后点击进入既有 ~~既有删除线~~ 仍应正确回显高亮（'off' 不应遮蔽其他位置既有格式）
   strikeBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-  boldBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  italicBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
   assert.equal(strikeBtn.classList.contains('is-active'), false, '再次点击删除线应取消选择');
-  assert.equal(boldBtn.classList.contains('is-active'), false, '再次点击加粗应取消选择');
+  assert.equal(italicBtn.classList.contains('is-active'), false, '再次点击斜体应取消选择');
 
   // 找到 '既有删除线' 所在位置并移动光标进去
   let existingStrikePos = -1;
@@ -793,6 +793,88 @@ test('选中删除线等行内格式后点击标题行/切换标题级别不应�
   assert.equal(strikeBtn.classList.contains('is-active'), true);
   editor._tiptap.commands.toggleStrike();
   assert.equal(strikeBtn.classList.contains('is-active'), false, '外部 toggleStrike 命令关闭删除线时不应被插件拉回');
+
+  editor.destroy();
+});
+
+test('标题行强制加粗且光标/选区位于标题时加粗按钮禁用（工具栏/气泡栏/快捷键/源码模式与恢复）', () => {
+  const editorCss = fs.readFileSync(path.join(DIST, 'css/editor.css'), 'utf8');
+  assert.ok(editorCss.includes('.se-tb-btn.is-disabled'), 'editor.css 应提供通用工具栏按钮禁用态样式');
+  assert.ok(editorCss.includes('.se-prosemirror h1'), 'editor.css 应确保编辑区内标题统一加粗显示');
+
+  const dom = new JSDOM('<!DOCTYPE html><html><body><div id="host"></div></body></html>', {
+    runScripts: 'outside-only',
+    url: 'https://heading-bold-disabled.example.com/',
+  });
+  const { window } = dom;
+  window.requestAnimationFrame = () => 0;
+  window.Range.prototype.getClientRects = () => [];
+  window.Range.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 });
+  window.Element.prototype.getClientRects = () => [];
+  window.Element.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 });
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/reader.iife.min.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/editor.iife.min.js'), 'utf8'));
+
+  const host = window.document.getElementById('host');
+  const editor = window.CunzaiMarkdownEditor.create(host, { value: '# 一级标题\n\n普通正文' });
+  const { view } = editor._tiptap;
+  const tbBold = host.querySelector('.se-toolbar [data-se-cmd="bold"]');
+  const bubbleBold = host.querySelector('.se-bubble [data-se-cmd="bold"]');
+  const mobileBold = host.querySelector('.se-mobile-bar [data-se-cmd="bold"]');
+  const headingTrigger = host.querySelector('[data-se-heading-trigger]');
+  const headingMenu = host.querySelector('.se-heading-menu');
+
+  // 1. 光标在普通正文时，加粗按钮可用；先开启加粗待命，再移动光标进标题行：加粗应禁用且新打字不包裹 **
+  editor._tiptap.commands.setTextSelection(9);
+  assert.equal(tbBold.disabled, false, '正文行加粗按钮应可用');
+  assert.equal(tbBold.classList.contains('is-disabled'), false);
+  tbBold.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(tbBold.classList.contains('is-active'), true);
+
+  editor._tiptap.commands.setTextSelection(3);
+  assert.equal(tbBold.disabled, true, '光标移入标题行后顶部工具栏加粗按钮应禁用');
+  assert.equal(tbBold.classList.contains('is-disabled'), true);
+  assert.equal(tbBold.classList.contains('is-active'), false, '标题行加粗按钮禁用时不应高亮');
+  assert.equal(tbBold.getAttribute('aria-disabled'), 'true');
+  assert.equal(bubbleBold.disabled, true, '划词浮框加粗按钮也应禁用');
+  assert.equal(mobileBold.disabled, true, '移动端工具栏加粗按钮也应禁用');
+
+  // 标题行内直接打字不应产生 **...**
+  view.dispatch(editor._tiptap.state.tr.insertText('编辑'));
+  assert.equal(editor.getValue().split('\n')[0], '# 一级编辑标题', '标题行内输入不应附加 ** 加粗标记');
+
+  // 2. 在标题行内划选文字：点击工具栏/气泡栏加粗按钮或按 Ctrl+B 均不生效
+  editor._tiptap.commands.setTextSelection({ from: 1, to: 5 });
+  assert.equal(tbBold.disabled, true);
+  assert.equal(bubbleBold.disabled, true);
+  tbBold.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  bubbleBold.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  view.dom.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true, cancelable: true }));
+  assert.ok(!editor.getValue().split('\n')[0].includes('**'), '标题行内点击加粗按钮或按 Ctrl+B 不应插入加粗语法');
+
+  // 3. 将标题切回正文：加粗按钮立刻恢复可用；再从正文切为标题2：加粗按钮立刻禁用
+  headingTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  headingMenu.querySelector('[data-se-heading-level="0"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(tbBold.disabled, false, '切回正文后加粗按钮应恢复可用');
+  assert.equal(tbBold.classList.contains('is-disabled'), false);
+
+  headingTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  headingMenu.querySelector('[data-se-heading-level="2"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(tbBold.disabled, true, '切为标题2后加粗按钮应立即禁用');
+
+  // 4. 源码模式下：光标在标题行时加粗禁用且点击不插入 **加粗文字**，移至正文行后恢复可用
+  editor.setMode('source');
+  const ta = host.querySelector('.se-source-textarea');
+  ta.value = '## 源码标题\n普通行';
+  ta.selectionStart = ta.selectionEnd = 4;
+  ta.dispatchEvent(new window.Event('mouseup', { bubbles: true }));
+  assert.equal(tbBold.disabled, true, '源码模式光标在标题行时加粗按钮应禁用');
+  tbBold.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(ta.value, '## 源码标题\n普通行', '源码模式标题行点击加粗不应插入模板');
+
+  ta.selectionStart = ta.selectionEnd = 10;
+  ta.dispatchEvent(new window.Event('mouseup', { bubbles: true }));
+  assert.equal(tbBold.disabled, false, '源码模式光标移到普通行后加粗按钮应恢复可用');
 
   editor.destroy();
 });
