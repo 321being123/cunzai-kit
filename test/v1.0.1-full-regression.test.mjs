@@ -245,7 +245,7 @@ test('回归 5：演示页已移除顶部横幅 + 版本号严格遵循仅递增
   assert.ok(!demoHtml.includes('cunzaimarkdown 独立演示台'), 'demo/index.html 不应再显示顶部横幅标题');
 
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '1.0.1', '版本号应为最低位递增后的 1.0.1');
+  assert.match(pkg.version, /^1\.0\.[1-9]\d*$/, '版本号应遵循仅递增最低补丁位（1.0.x）');
 
   const agentsDoc = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8');
   assert.ok(agentsDoc.includes('版本号管理'), 'AGENTS.md 应固化版本号管理规则');

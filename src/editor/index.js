@@ -389,26 +389,41 @@ function buildCustomExtensions(vendor, ctxOpts) {
             const textColorType = newState.schema.marks.textColor;
             const highlightType = newState.schema.marks.highlight;
 
-            function buildDesiredStoredMarks(baseMarks) {
+            function parentAllowsMark(parentNode, mType) {
+              if (!mType || !parentNode || !parentNode.type) return false;
+              return typeof parentNode.type.allowsMarkType === 'function'
+                ? parentNode.type.allowsMarkType(mType)
+                : true;
+            }
+
+            function marksEqual(a, b) {
+              if (a.length !== b.length) return false;
+              return a.every((ma) => b.some((mb) => ma.eq(mb)));
+            }
+
+            function buildDesiredStoredMarks(baseMarks, stateObj) {
+              const parentNode = stateObj && stateObj.selection && stateObj.selection.$from
+                ? stateObj.selection.$from.parent
+                : null;
               let marks = Array.isArray(baseMarks) ? baseMarks.slice() : [];
               if (hasPendingText && textColorType) {
                 marks = marks.filter((m) => m.type !== textColorType);
-                if (pendingTypingColors.text !== 'clear') {
-                  marks.push(textColorType.create({ color: pendingTypingColors.text }));
+                if (pendingTypingColors.text !== 'clear' && parentAllowsMark(parentNode, textColorType)) {
+                  marks = textColorType.create({ color: pendingTypingColors.text }).addToSet(marks);
                 }
               }
               if (hasPendingHl && highlightType) {
                 marks = marks.filter((m) => m.type !== highlightType);
-                if (pendingTypingColors.highlight !== 'clear') {
-                  marks.push(highlightType.create({ color: pendingTypingColors.highlight }));
+                if (pendingTypingColors.highlight !== 'clear' && parentAllowsMark(parentNode, highlightType)) {
+                  marks = highlightType.create({ color: pendingTypingColors.highlight }).addToSet(marks);
                 }
               }
               for (const fk of activeFormatKeys) {
                 const mType = newState.schema.marks[fk];
                 if (!mType) continue;
                 marks = marks.filter((m) => m.type !== mType);
-                if (pendingInlineFormats[fk] === 'on') {
-                  marks.push(mType.create());
+                if (pendingInlineFormats[fk] === 'on' && parentAllowsMark(parentNode, mType)) {
+                  marks = mType.create().addToSet(marks);
                 }
               }
               return marks;
@@ -416,40 +431,42 @@ function buildCustomExtensions(vendor, ctxOpts) {
 
             function needsStoredMarksSync(stateObj) {
               if (!stateObj.selection.empty) return false;
-              const curStored = stateObj.storedMarks;
-              const refMarks = curStored || stateObj.selection.$from.marks();
-              const needText = hasPendingText && textColorType && (
-                pendingTypingColors.text === 'clear'
-                  ? refMarks.some((m) => m.type === textColorType)
-                  : !refMarks.some((m) => m.type === textColorType && m.attrs.color === pendingTypingColors.text)
-              );
-              const needHl = hasPendingHl && highlightType && (
-                pendingTypingColors.highlight === 'clear'
-                  ? refMarks.some((m) => m.type === highlightType)
-                  : !refMarks.some((m) => m.type === highlightType && m.attrs.color === pendingTypingColors.highlight)
-              );
-              let needFmt = false;
-              for (const fk of activeFormatKeys) {
-                const mType = stateObj.schema.marks[fk];
-                if (!mType) continue;
-                const hasMark = refMarks.some((m) => m.type === mType);
-                if ((pendingInlineFormats[fk] === 'on' && !hasMark) || (pendingInlineFormats[fk] === 'off' && hasMark)) {
-                  needFmt = true;
-                  break;
-                }
-              }
-              return !!(needText || needHl || needFmt);
+              const refMarks = stateObj.storedMarks || stateObj.selection.$from.marks();
+              const desired = buildDesiredStoredMarks(refMarks, stateObj);
+              return !marksEqual(refMarks, desired);
             }
 
             if (!docChanged) {
-              // 光标主动跳到别处时，清除加粗/斜体等行内格式待命态（字体颜色/底色继续保持直到用户主动切回默认）
+              // 若外部命令（如 Ctrl+B / Ctrl+I / Ctrl+Shift+S / Ctrl+E 快捷键）显式修改 storedMarks，同步待命行内格式
+              const externalStoredMarksSet = transactions.some((t) => t.storedMarksSet && !t.getMeta(pendingColorMetaKey));
+              if (externalStoredMarksSet && pendingInlineFormats && activeFormatKeys.length) {
+                const oldRef = oldState.storedMarks || oldState.selection.$from.marks();
+                const newRef = newState.storedMarks || newState.selection.$from.marks();
+                for (let i = activeFormatKeys.length - 1; i >= 0; i -= 1) {
+                  const fk = activeFormatKeys[i];
+                  const mType = newState.schema.marks[fk];
+                  if (!mType) continue;
+                  const had = oldRef.some((m) => m.type === mType);
+                  const has = newRef.some((m) => m.type === mType);
+                  if (had !== has) {
+                    pendingInlineFormats[fk] = has ? 'on' : 'off';
+                  }
+                }
+              }
+              // 光标跳到别处（如点击标题行或其他段落）时，保持用户显式开启的 'on' 行内格式（加粗/斜体/删除线/行内代码），
+              // 仅清除 'off' 态以免点进其他已有格式文字时误遮蔽其激活态
               if (!newState.selection.eq(oldState.selection) && pendingInlineFormats && activeFormatKeys.length) {
-                INLINE_FORMAT_KEYS.forEach((k) => { pendingInlineFormats[k] = undefined; });
-                activeFormatKeys.length = 0;
+                for (let i = activeFormatKeys.length - 1; i >= 0; i -= 1) {
+                  const fk = activeFormatKeys[i];
+                  if (pendingInlineFormats[fk] === 'off') {
+                    pendingInlineFormats[fk] = undefined;
+                    activeFormatKeys.splice(i, 1);
+                  }
+                }
               }
               if (needsStoredMarksSync(newState)) {
                 const base = newState.storedMarks || newState.selection.$from.marks();
-                return newState.tr.setStoredMarks(buildDesiredStoredMarks(base)).setMeta(pendingColorMetaKey, true);
+                return newState.tr.setStoredMarks(buildDesiredStoredMarks(base, newState)).setMeta(pendingColorMetaKey, true);
               }
               return null;
             }
@@ -491,7 +508,7 @@ function buildCustomExtensions(vendor, ctxOpts) {
               const to = Math.max(from, Math.min(rawTo, maxPos));
               if (to <= from) continue;
 
-              newState.doc.nodesBetween(from, to, (node, pos) => {
+              newState.doc.nodesBetween(from, to, (node, pos, parent) => {
                 if (!node.isText) return;
                 touchedText = true;
                 const segFrom = Math.max(from, pos);
@@ -503,7 +520,7 @@ function buildCustomExtensions(vendor, ctxOpts) {
                       tr.removeMark(segFrom, segTo, textColorType);
                       modified = true;
                     }
-                  } else if (!node.marks.some((m) => m.type === textColorType && m.attrs.color === pendingTypingColors.text)) {
+                  } else if (parentAllowsMark(parent, textColorType) && !node.marks.some((m) => m.type === textColorType && m.attrs.color === pendingTypingColors.text)) {
                     tr.addMark(segFrom, segTo, textColorType.create({ color: pendingTypingColors.text }));
                     modified = true;
                   }
@@ -514,7 +531,7 @@ function buildCustomExtensions(vendor, ctxOpts) {
                       tr.removeMark(segFrom, segTo, highlightType);
                       modified = true;
                     }
-                  } else if (!node.marks.some((m) => m.type === highlightType && m.attrs.color === pendingTypingColors.highlight)) {
+                  } else if (parentAllowsMark(parent, highlightType) && !node.marks.some((m) => m.type === highlightType && m.attrs.color === pendingTypingColors.highlight)) {
                     tr.addMark(segFrom, segTo, highlightType.create({ color: pendingTypingColors.highlight }));
                     modified = true;
                   }
@@ -523,7 +540,7 @@ function buildCustomExtensions(vendor, ctxOpts) {
                   const mType = newState.schema.marks[fk];
                   if (!mType) continue;
                   const hasMark = node.marks.some((m) => m.type === mType);
-                  if (pendingInlineFormats[fk] === 'on' && !hasMark) {
+                  if (pendingInlineFormats[fk] === 'on' && !hasMark && parentAllowsMark(parent, mType)) {
                     tr.addMark(segFrom, segTo, mType.create());
                     modified = true;
                   } else if (pendingInlineFormats[fk] === 'off' && hasMark) {
@@ -541,7 +558,7 @@ function buildCustomExtensions(vendor, ctxOpts) {
             // 即使本次变更未直接生成新文本（如按 Enter 换行创建空段落），仍保持 storedMarks
             if (needsStoredMarksSync(newState) || (modified && newState.selection.empty)) {
               const base = newState.storedMarks || newState.selection.$from.marks();
-              tr.setStoredMarks(buildDesiredStoredMarks(base));
+              tr.setStoredMarks(buildDesiredStoredMarks(base, newState));
               modified = true;
             }
 
@@ -1548,16 +1565,17 @@ export function createMarkdownEditor(hostEl, options = {}) {
     const tr = state.tr;
     let modified = false;
 
-    state.doc.nodesBetween(from, to, (node, pos) => {
+    state.doc.nodesBetween(from, to, (node, pos, parent) => {
       if (!node.isText) return;
       const segFrom = Math.max(from, pos);
       const segTo = Math.min(to, pos + node.nodeSize);
       if (segTo <= segFrom) return;
+      const allows = (mType) => !!(mType && parent && parent.type && (typeof parent.type.allowsMarkType !== 'function' || parent.type.allowsMarkType(mType)));
       if (hasPendingText && textColorType) {
         if (pendingTypingColors.text === 'clear') {
           tr.removeMark(segFrom, segTo, textColorType);
           modified = true;
-        } else {
+        } else if (allows(textColorType)) {
           tr.addMark(segFrom, segTo, textColorType.create({ color: pendingTypingColors.text }));
           modified = true;
         }
@@ -1566,7 +1584,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
         if (pendingTypingColors.highlight === 'clear') {
           tr.removeMark(segFrom, segTo, highlightType);
           modified = true;
-        } else {
+        } else if (allows(highlightType)) {
           tr.addMark(segFrom, segTo, highlightType.create({ color: pendingTypingColors.highlight }));
           modified = true;
         }
@@ -1574,7 +1592,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       for (const fk of activeFmtKeys) {
         const mType = state.schema.marks[fk];
         if (!mType) continue;
-        if (pendingInlineFormats[fk] === 'on') {
+        if (pendingInlineFormats[fk] === 'on' && allows(mType)) {
           tr.addMark(segFrom, segTo, mType.create());
           modified = true;
         } else if (pendingInlineFormats[fk] === 'off') {
@@ -1586,20 +1604,28 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
     if (modified) {
       pendingTypingColors.used = true;
+      const curParent = state.selection.$from && state.selection.$from.parent;
+      const allowsCur = (mType) => !!(mType && curParent && curParent.type && (typeof curParent.type.allowsMarkType !== 'function' || curParent.type.allowsMarkType(mType)));
       let stored = (state.storedMarks || state.selection.$from.marks()).slice();
       if (hasPendingText && textColorType) {
         stored = stored.filter((m) => m.type !== textColorType);
-        if (pendingTypingColors.text !== 'clear') stored.push(textColorType.create({ color: pendingTypingColors.text }));
+        if (pendingTypingColors.text !== 'clear' && allowsCur(textColorType)) {
+          stored = textColorType.create({ color: pendingTypingColors.text }).addToSet(stored);
+        }
       }
       if (hasPendingHl && highlightType) {
         stored = stored.filter((m) => m.type !== highlightType);
-        if (pendingTypingColors.highlight !== 'clear') stored.push(highlightType.create({ color: pendingTypingColors.highlight }));
+        if (pendingTypingColors.highlight !== 'clear' && allowsCur(highlightType)) {
+          stored = highlightType.create({ color: pendingTypingColors.highlight }).addToSet(stored);
+        }
       }
       for (const fk of activeFmtKeys) {
         const mType = state.schema.marks[fk];
         if (!mType) continue;
         stored = stored.filter((m) => m.type !== mType);
-        if (pendingInlineFormats[fk] === 'on') stored.push(mType.create());
+        if (pendingInlineFormats[fk] === 'on' && allowsCur(mType)) {
+          stored = mType.create().addToSet(stored);
+        }
       }
       tr.setStoredMarks(stored);
       tr.setMeta(PENDING_COLOR_META, true);
@@ -1918,6 +1944,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       if (lv === 0) ch.setParagraph().run();
       else ch.setHeading({ level: lv }).run();
       syncHeadingTriggerUI();
+      syncActiveMarksUI();
       return;
     }
 
@@ -2998,8 +3025,20 @@ export function createMarkdownEditor(hostEl, options = {}) {
       const currentlyActive = baseMarks.some((m) => m.type === markType);
       const nextOn = !currentlyActive;
       pendingInlineFormats[markName] = nextOn ? 'on' : 'off';
-      const nextMarks = baseMarks.filter((m) => m.type !== markType);
-      if (nextOn) nextMarks.push(markType.create());
+      if (nextOn) {
+        ['bold', 'italic', 'strike', 'code'].forEach((other) => {
+          if (other === markName) return;
+          const otherType = state.schema.marks[other];
+          if (otherType && (markType.excludes(otherType) || otherType.excludes(markType))) {
+            pendingInlineFormats[other] = undefined;
+          }
+        });
+      }
+      const parentType = state.selection.$from.parent && state.selection.$from.parent.type;
+      const canApplyHere = !parentType || typeof parentType.allowsMarkType !== 'function' || parentType.allowsMarkType(markType);
+      const nextMarks = (nextOn && canApplyHere)
+        ? markType.create().addToSet(baseMarks)
+        : baseMarks.filter((m) => m.type !== markType);
       tiptap.view.dispatch(state.tr.setStoredMarks(nextMarks).setMeta(PENDING_COLOR_META, true));
       syncActiveMarksUI();
       return;

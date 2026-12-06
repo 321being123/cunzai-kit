@@ -711,3 +711,88 @@ test('加粗/斜体/删除线/行内代码等全部格式按钮支持空选区�
 
   editor.destroy();
 });
+
+test('选中删除线等行内格式后点击标题行/切换标题级别不应自动取消选择，再次点击才关闭且支持代码块边界与既有格式回显', () => {
+  const dom = new JSDOM('<!DOCTYPE html><html><body><div id="host"></div></body></html>', {
+    runScripts: 'outside-only',
+    url: 'https://strike-heading-persist.example.com/',
+  });
+  const { window } = dom;
+  window.requestAnimationFrame = () => 0;
+  window.Range.prototype.getClientRects = () => [];
+  window.Range.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 });
+  window.Element.prototype.getClientRects = () => [];
+  window.Element.prototype.getBoundingClientRect = () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 });
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/reader.iife.min.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/editor.iife.min.js'), 'utf8'));
+
+  const host = window.document.getElementById('host');
+  const md = '# 标题行\n\n普通段落\n\n~~既有删除线~~\n\n```\ncode\n```';
+  const editor = window.CunzaiMarkdownEditor.create(host, { value: md });
+  const { view } = editor._tiptap;
+  const strikeBtn = host.querySelector('.se-toolbar [data-se-cmd="strike"]');
+  const boldBtn = host.querySelector('.se-toolbar [data-se-cmd="bold"]');
+  const headingTrigger = host.querySelector('[data-se-heading-trigger]');
+  const headingMenu = host.querySelector('.se-heading-menu');
+
+  // 1. 在普通段落点击开启删除线与加粗，然后点击跳转到顶部标题行：按钮与格式必须保持选中，不应直接取消选择
+  editor._tiptap.commands.setTextSelection(9);
+  strikeBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  boldBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(strikeBtn.classList.contains('is-active'), true, '开启删除线后按钮应高亮');
+  assert.equal(boldBtn.classList.contains('is-active'), true, '开启加粗后按钮应高亮');
+
+  // 点击进入标题行
+  editor._tiptap.commands.setTextSelection(4);
+  assert.equal(strikeBtn.classList.contains('is-active'), true, '点击标题行后删除线不应被自动取消选择');
+  assert.equal(editor._tiptap.isActive('strike'), true, '点击标题行后 editor.isActive(strike) 应保持为 true');
+  assert.equal(boldBtn.classList.contains('is-active'), true, '点击标题行后加粗也不应被自动取消选择');
+
+  // 通过标题下拉将标题1切换为标题2，删除线仍保持选中
+  headingTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  headingMenu.querySelector('[data-se-heading-level="2"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(strikeBtn.classList.contains('is-active'), true, '切换标题级别后删除线应保持选中');
+
+  // 在标题行输入文字（模拟无 mark 的中文 IME 上屏）应自动套用删除线与加粗
+  const stHeading = editor._tiptap.state;
+  view.dispatch(stHeading.tr.insert(stHeading.selection.from, stHeading.schema.text('新字')));
+  assert.ok(
+    editor.getValue().includes('~~**新字**~~') || editor.getValue().includes('**~~新字~~**'),
+    `在标题行新打字应保留删除线与加粗，实际: ${editor.getValue()}`,
+  );
+
+  // 2. 光标移入代码块时不应向代码块强行写入非法 mark；移回标题行后待命删除线自动恢复
+  const codeBlockPos = editor._tiptap.state.doc.content.size - 3;
+  editor._tiptap.commands.setTextSelection(codeBlockPos);
+  assert.equal(editor._tiptap.isActive('codeBlock'), true);
+  assert.equal(strikeBtn.classList.contains('is-active'), false, '代码块内不允许行内 mark，不应误亮删除线');
+  editor._tiptap.commands.setTextSelection(2);
+  assert.equal(strikeBtn.classList.contains('is-active'), true, '从代码块点回标题行后待命删除线应恢复');
+
+  // 3. 再次点击关闭删除线与加粗 -> 之后点击进入既有 ~~既有删除线~~ 仍应正确回显高亮（'off' 不应遮蔽其他位置既有格式）
+  strikeBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  boldBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(strikeBtn.classList.contains('is-active'), false, '再次点击删除线应取消选择');
+  assert.equal(boldBtn.classList.contains('is-active'), false, '再次点击加粗应取消选择');
+
+  // 找到 '既有删除线' 所在位置并移动光标进去
+  let existingStrikePos = -1;
+  editor._tiptap.state.doc.descendants((node, pos) => {
+    if (node.isText && node.text && node.text.includes('既有删除线')) {
+      existingStrikePos = pos + 2;
+      return false;
+    }
+  });
+  assert.ok(existingStrikePos > 0);
+  editor._tiptap.commands.setTextSelection(existingStrikePos);
+  assert.equal(strikeBtn.classList.contains('is-active'), true, '关闭待命后点进既有删除线文字应正确回显按钮激活态');
+
+  // 4. 快捷键/命令 toggleStrike 关闭待命态时不应被待命插件反抢回开启
+  editor._tiptap.commands.setTextSelection(2);
+  strikeBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(strikeBtn.classList.contains('is-active'), true);
+  editor._tiptap.commands.toggleStrike();
+  assert.equal(strikeBtn.classList.contains('is-active'), false, '外部 toggleStrike 命令关闭删除线时不应被插件拉回');
+
+  editor.destroy();
+});
