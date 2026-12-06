@@ -878,3 +878,54 @@ test('标题行强制加粗且光标/选区位于标题时加粗按钮禁用（�
 
   editor.destroy();
 });
+
+test('工具栏分割线按钮支持双模插入、往返保真、选中样式与按需隐藏（且源码模式不误解析为二级标题）', () => {
+  const editorCss = fs.readFileSync(path.join(DIST, 'css/editor.css'), 'utf8');
+  assert.ok(editorCss.includes('.se-prosemirror hr.ProseMirror-selectednode'), 'editor.css 应提供分割线选中高亮样式');
+
+  const dom = new JSDOM('<!DOCTYPE html><html><body><div id="host1"></div><div id="host2"></div></body></html>', {
+    runScripts: 'outside-only',
+    url: 'https://hr-divider.example.com/',
+  });
+  const { window } = dom;
+  window.requestAnimationFrame = () => 0;
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/reader.iife.min.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/editor.iife.min.js'), 'utf8'));
+
+  // 1. WYSIWYG 点击工具栏分割线按钮插入 <hr> 并在其后继续打字
+  const host1 = window.document.getElementById('host1');
+  const ed1 = window.CunzaiMarkdownEditor.create(host1, { value: '上段内容' });
+  const hrBtn = host1.querySelector('.se-toolbar [data-se-cmd="hr"]');
+  assert.ok(hrBtn, '顶部工具栏应渲染分割线按钮');
+
+  ed1._tiptap.commands.setTextSelection(5);
+  hrBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.ok(host1.querySelector('.se-prosemirror hr'), '点击分割线按钮后编辑区应插入 <hr>');
+  ed1._tiptap.view.dispatch(ed1._tiptap.state.tr.insertText('下段内容'));
+  assert.equal(ed1.getValue().trim(), '上段内容\n\n---\n\n下段内容');
+
+  // 切到分屏再切回 WYSIWYG 往返无损
+  ed1.setMode('split');
+  assert.ok(host1.querySelector('.se-split-preview hr'), '分屏预览应渲染 <hr>');
+  ed1.setMode('wysiwyg');
+  assert.equal(ed1.getValue().trim(), '上段内容\n\n---\n\n下段内容');
+
+  // 2. 源码模式点击分割线按钮插入带空行包裹的 ---，避免前一行被误解析为 Setext H2 标题
+  ed1.setMode('source');
+  const ta = host1.querySelector('.se-source-textarea');
+  ta.value = '正文行';
+  ta.selectionStart = ta.selectionEnd = 3;
+  hrBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(ed1.getValue(), '正文行\n\n---\n\n');
+  ed1.setMode('split');
+  assert.ok(host1.querySelector('.se-split-preview hr'), '源码插入的分割线在预览中应渲染为 <hr>');
+  assert.equal(host1.querySelector('.se-split-preview h2'), null, '前一行不应被误解析为二级标题');
+
+  // 3. 支持通过 toolbar.hideActions: ['hr'] 按需隐藏分割线按钮
+  const host2 = window.document.getElementById('host2');
+  const ed2 = window.CunzaiMarkdownEditor.create(host2, { toolbar: { hideActions: ['hr'] } });
+  assert.equal(host2.querySelector('.se-toolbar [data-se-cmd="hr"]'), null);
+
+  ed1.destroy();
+  ed2.destroy();
+});

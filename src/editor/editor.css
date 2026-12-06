@@ -645,6 +645,21 @@
 .se-prosemirror h6 {
   font-weight: 700;
 }
+.se-prosemirror hr {
+  border: 0;
+  border-top: 1px solid var(--cme-border, #e2e8f0);
+  margin: 22px 0;
+  padding: 6px 0;
+  background: transparent;
+  cursor: pointer;
+}
+.se-prosemirror hr:hover {
+  border-top-color: var(--cme-muted, #94a3b8);
+}
+.se-prosemirror hr.ProseMirror-selectednode {
+  border-top: 2px solid var(--cme-primary, #2563eb);
+  outline: none;
+}
 .se-prosemirror table {
   border-collapse: collapse;
   width: 100%;

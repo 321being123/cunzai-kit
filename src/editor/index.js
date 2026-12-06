@@ -57,7 +57,7 @@ export const SE_ICONS = {
   video: svgIcon('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m10 8 6 4-6 4V8z"/>'),
   math: svgIcon('<path d="M18 7V5H6l6 7-6 7h12v-2"/>'),
   code: svgIcon('<path d="M10 9.5 8 12l2 2.5"/><path d="m14 9.5 2 2.5-2 2.5"/><rect width="18" height="18" x="3" y="3" rx="2"/>'),
-  hr: svgIcon('<line x1="5" x2="19" y1="12" y2="12"/>'),
+  hr: svgIcon('<line x1="3" x2="21" y1="12" y2="12"/><line x1="7" x2="17" y1="6" y2="6" opacity="0.45"/><line x1="7" x2="17" y1="18" y2="18" opacity="0.45"/>'),
   help: svgIcon('<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>'),
   chevronDown: svgIcon('<path d="m6 9 6 6 6-6"/>'),
   check: svgIcon('<polyline points="20 6 9 17 4 12"/>'),
@@ -1210,6 +1210,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   const showTextColor = !hiddenActions.has('textColor');
   const showHighlight = !hiddenActions.has('highlight');
   const showAlign = !hiddenActions.has('align');
+  const showHr = !hiddenActions.has('hr');
 
   const alignBtnHtml = showAlign
     ? '<button type="button" class="se-tb-btn se-align-trigger" data-se-align-trigger="1" title="对齐方式" aria-label="对齐方式" aria-haspopup="menu" aria-expanded="false">' +
@@ -1278,6 +1279,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       iconBtn('video', 'video', '插入第三方视频流（B站/腾讯/优酷/YouTube）') +
       iconBtn('math', 'math', '插入数学公式') +
       iconBtn('code', 'code', '代码块') +
+      (showHr ? iconBtn('hr', 'hr', '分割线 (---)') : '') +
       iconBtn('help', 'help', '快捷键与语法速查') +
     '</div>' +
     rightToolbarHtml;
@@ -3006,6 +3008,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
           '<div class="project-modal-help-item cme-modal-help-item"><span>行内 / 块级公式</span><code>$x$</code> / <code>$$...$$</code></div>' +
           '<div class="project-modal-help-item cme-modal-help-item"><span>脚注引用</span><code>[^1]</code></div>' +
           '<div class="project-modal-help-item cme-modal-help-item"><span>第三方视频流</span><code>@[video](链接)</code></div>' +
+          '<div class="project-modal-help-item cme-modal-help-item"><span>分割线</span><code>---</code></div>' +
           '<div class="project-modal-help-item cme-modal-help-item"><span>' + escapeHtml(labels.calloutHelpLabel) + '</span><code>&gt; [!TIP]</code></div>' +
         '</div>',
     });
@@ -3151,7 +3154,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
         'callout-warning': '\n> [!WARNING]\n> ' + labels.calloutWarningDefaultText.replace(/[：:]\s*$/, '') + '\n',
         math: '\n$$\n' + labels.defaultMathLatex + '\n$$\n',
         code: '\n```\n代码内容\n```\n',
-        hr: '\n---\n',
+        hr: '\n\n---\n\n',
         link: '[链接文字](https://)',
       };
       if (snippets[cmd]) insertTextInTextarea(snippets[cmd]);

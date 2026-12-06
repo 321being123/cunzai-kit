@@ -104,7 +104,7 @@ export interface EditorToolbarOptions {
   showExport?: boolean;
   /** 是否显示「打印 / PDF」项，默认 true */
   showPrint?: boolean;
-  /** 细粒度隐藏指定工具栏动作（如 'more' | 'modeSwitch' | 'wysiwyg' | 'split' | 'source' | 'exportMd' | 'printPdf' | 'textColor' | 'highlight' | 'align'） */
+  /** 细粒度隐藏指定工具栏动作（如 'more' | 'modeSwitch' | 'wysiwyg' | 'split' | 'source' | 'exportMd' | 'printPdf' | 'textColor' | 'highlight' | 'align' | 'hr'） */
   hideActions?: string[];
 }
 
