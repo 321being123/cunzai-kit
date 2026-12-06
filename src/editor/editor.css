@@ -892,6 +892,12 @@
   outline: 2px solid var(--cme-primary, #2563eb);
   outline-offset: 2px;
 }
+.se-img-frame.is-rotated-quarter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
 .se-img-el {
   display: block;
   max-width: 100%;
@@ -900,15 +906,13 @@
   cursor: pointer;
 }
 .se-img-el.cme-img-rot-90 {
-  transform: rotate(90deg);
-  margin: 44px auto !important;
+  transform: rotate(90deg) scale(0.6);
 }
 .se-img-el.cme-img-rot-180 {
   transform: rotate(180deg);
 }
 .se-img-el.cme-img-rot-270 {
-  transform: rotate(270deg);
-  margin: 44px auto !important;
+  transform: rotate(270deg) scale(0.6);
 }
 .se-img-el.cme-img-style-border {
   border: 1px solid var(--cme-border, #e2e8f0);

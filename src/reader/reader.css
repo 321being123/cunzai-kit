@@ -91,17 +91,19 @@
 .cme-content img.cme-img-w-75 { width: 75%; }
 .cme-content img.cme-img-w-100 { width: 100%; }
 .cme-content img.cme-img-rot-90 {
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  max-height: 480px;
   transform: rotate(90deg);
-  margin-top: 44px;
-  margin-bottom: 44px;
 }
 .cme-content img.cme-img-rot-180 {
   transform: rotate(180deg);
 }
 .cme-content img.cme-img-rot-270 {
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  max-height: 480px;
   transform: rotate(270deg);
-  margin-top: 44px;
-  margin-bottom: 44px;
 }
 .cme-content img.cme-img-style-border {
   border: 1px solid var(--cme-border, #e2e8f0);

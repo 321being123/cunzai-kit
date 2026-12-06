@@ -1046,10 +1046,19 @@ test('图片独立浮动工具栏（旋转/裁剪/尺寸/超链接/对齐/样式
   assert.equal(imgBar.classList.contains('hidden'), false, '选中图片后应弹出图片独立工具栏');
   assert.equal(bubble.classList.contains('hidden'), true, '选中图片时不应弹出文本加粗/斜体划词浮框');
 
-  // 2. 旋转 90°
+  // 2. 旋转 90°：按宽高比自动缩小以严格贴合在图片框内不溢出，且旋转与还原图标图形有明显区分
+  const imgEl = host.querySelector('.se-img-el');
+  const imgFrame = host.querySelector('.se-img-frame');
+  Object.defineProperty(imgEl, 'naturalWidth', { value: 800, configurable: true });
+  Object.defineProperty(imgEl, 'naturalHeight', { value: 400, configurable: true });
+  assert.ok(imgBar.querySelector('[data-se-img-act="rotate"]').innerHTML.includes('<rect'), '旋转图标应包含图片框元素以区别于还原图标');
+  assert.ok(imgBar.querySelector('[data-se-img-act="reset"]').innerHTML.includes('<line'), '还原图标应包含起始锚线元素以区别于旋转图标');
+
   imgBar.querySelector('[data-se-img-act="rotate"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
   assert.ok(ed.getValue().includes('cme-img-rot-90'), `旋转后应输出 cme-img-rot-90，实际: ${ed.getValue()}`);
   assert.ok(imgBar.querySelector('[data-se-img-act="rotate"]').classList.contains('is-active'));
+  assert.equal(imgFrame.classList.contains('is-rotated-quarter'), true, '旋转 90° 后图片框应启用防溢出缩放模式');
+  assert.equal(imgEl.style.transform, 'rotate(90deg) scale(0.5)', '800x400 横图旋转 90° 后应自动缩放 0.5 倍以贴合图片框范围');
 
   // 3. 图片尺寸调整：先选 50%，再输入自定义像素 420px
   imgBar.querySelector('[data-se-img-trigger="size"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
