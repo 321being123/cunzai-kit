@@ -756,6 +756,17 @@ function parseInlineToTiptap(src, activeMarks) {
       }
     }
 
+    // 下划线 <u>...</u>（兼容历史富文本与 Word 导入下划线，原样往返）
+    if (s[i] === '<' && /^<u(?:\s+[^>]*)?>/i.test(s.slice(i))) {
+      var uMatched = matchBalancedInlineTag(s, i, 'u');
+      if (uMatched) {
+        var uNodes = parseInlineToTiptap(uMatched.inner, marks.concat([{ type: 'underline' }]));
+        out = out.concat(uNodes);
+        i = uMatched.end;
+        continue;
+      }
+    }
+
     // 删除线 ~~text~~
     if (s[i] === '~' && s[i + 1] === '~') {
       var closeStrike = s.indexOf('~~', i + 2);
@@ -1092,6 +1103,7 @@ function applyMarks(text, marks) {
     if (m.type === 'code') continue;
     if (m.type === 'bold') s = '**' + s + '**';
     else if (m.type === 'italic') s = '*' + s + '*';
+    else if (m.type === 'underline') s = '<u>' + s + '</u>';
     else if (m.type === 'strike') s = '~~' + s + '~~';
     else if (m.type === 'highlight') {
       var bgId = m.attrs && m.attrs.color ? normalizeColorId(m.attrs.color) : null;

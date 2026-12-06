@@ -1239,3 +1239,45 @@ test('v1.0.11 react-reader 独立轻阅读入口零 Tiptap 依赖且 MarkdownEdi
   const reactBundleText = fs.readFileSync(path.join(DIST, 'esm/react.js'), 'utf8');
   assert.ok(reactBundleText.includes('isComposing'), 'react.js 应在 MarkdownEditorHandle 暴露 isComposing');
 });
+
+test('v1.0.12 原生支持 <u> 下划线读写往返与工具栏按钮（不露出原始标签文本）', () => {
+  const dom = new JSDOM('<!DOCTYPE html><html><body><div id="host-u"></div><div id="reader-u"></div></body></html>', {
+    runScripts: 'outside-only',
+    url: 'https://underline.example.com/',
+  });
+  const { window } = dom;
+  window.requestAnimationFrame = () => 0;
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/reader.iife.min.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/editor.iife.min.js'), 'utf8'));
+
+  const host = window.document.getElementById('host-u');
+  const sample = '**<u>加粗下划线测试</u>** 与 <u>纯下划线</u>';
+  const ed = window.CunzaiMarkdownEditor.create(host, { value: sample });
+
+  const pm = host.querySelector('.se-prosemirror');
+  assert.ok(pm.querySelector('u'), 'WYSIWYG 区应将 <u> 渲染为真实 <u> 节点');
+  assert.ok(!pm.textContent.includes('<u>') && !pm.textContent.includes('</u>'), 'WYSIWYG 区不得露出原始 <u> 标签文本');
+
+  // 工具栏应包含下划线按钮，选中加粗下划线文字时亮起 .is-active
+  const uBtn = host.querySelector('.se-toolbar [data-se-cmd="underline"]');
+  assert.ok(uBtn, '顶部工具栏应渲染下划线按钮');
+  ed._tiptap.commands.setTextSelection(2);
+  assert.ok(uBtn.classList.contains('is-active'), '光标在下划线文本内时按钮应亮起');
+
+  // 触发一次编辑验证脏写回仍保留 <u> 语法
+  ed._tiptap.commands.setTextSelection({ from: 1, to: 1 });
+  const st = ed._tiptap.state;
+  ed._tiptap.view.dispatch(st.tr.insert(st.selection.from, st.schema.text('前')));
+  assert.ok(
+    ed.getValue().includes('<u>**加粗下划线测试**</u>') && ed.getValue().includes('<u>纯下划线</u>'),
+    `序列化结果应保留 <u> 下划线，实际: ${ed.getValue()}`
+  );
+
+  // 轻阅读器同样安全渲染 <u>
+  const readerEl = window.document.getElementById('reader-u');
+  window.CunzaiMarkdownReader.renderMarkdownSafe(readerEl, sample);
+  assert.ok(readerEl.querySelector('u'), '阅读器应正常渲染 <u>');
+  assert.ok(!readerEl.textContent.includes('<u>'), '阅读器不得露出原始 <u> 文本');
+
+  ed.destroy();
+});

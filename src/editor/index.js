@@ -37,6 +37,7 @@ export const SE_ICONS = {
   h3: svgIcon('<path d="M4 12h8"/><path d="M4 18V6"/><path d="M12 18V6"/><path d="M17.5 10.5c1.7-1 3.5 0 3.5 1.5a2 2 0 0 1-2 2"/><path d="M17 17.5c2 1.5 4 .3 4-1.5a2 2 0 0 0-2-2"/>'),
   bold: svgIcon('<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/>'),
   italic: svgIcon('<line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/>'),
+  underline: svgIcon('<path d="M6 4v6a6 6 0 0 0 12 0V4"/><line x1="4" x2="20" y1="20" y2="20"/>'),
   strike: svgIcon('<path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/>'),
   textColor: svgIcon('<path d="M6 17 12 4l6 13"/><path d="M8.5 12h7"/>'),
   highlight: svgIcon('<path d="m9 11-5 5v2.5h7.5l3-3"/><path d="m20.5 10.5-4.2-4.2a1.8 1.8 0 0 0-2.5 0L8.8 11.3a1.8 1.8 0 0 0 0 2.5l4.2 4.2a1.8 1.8 0 0 0 2.5 0l5-5a1.8 1.8 0 0 0 0-2.5Z"/>'),
@@ -571,7 +572,7 @@ function buildCustomExtensions(vendor, ctxOpts) {
     },
   });
 
-  const INLINE_FORMAT_KEYS = ['bold', 'italic', 'strike', 'code'];
+  const INLINE_FORMAT_KEYS = ['bold', 'italic', 'underline', 'strike', 'code'];
 
   // 兜底空选区选色与行内格式（加粗/斜体/删除线/行内代码）开关后的英文直输与中文 IME 上屏
   const PendingColorTypingExtension = Extension.create({
@@ -1777,6 +1778,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     '<div class="se-tb-group">' +
       iconBtn('bold', 'bold', '加粗 (Ctrl+B)') +
       iconBtn('italic', 'italic', '斜体 (Ctrl+I)') +
+      iconBtn('underline', 'underline', '下划线 (Ctrl+U)') +
       iconBtn('strike', 'strike', '删除线') +
       textColorBtnHtml +
       highlightBtnHtml +
@@ -1958,6 +1960,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   bubbleMenu.innerHTML =
     iconBtn('bold', 'bold', '加粗') +
     iconBtn('italic', 'italic', '斜体') +
+    iconBtn('underline', 'underline', '下划线') +
     iconBtn('strike', 'strike', '删除线') +
     textColorBtnHtml +
     iconBtn('inlineCode', 'inlineCode', '行内代码') +
@@ -2086,7 +2089,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   hostEl.appendChild(fileInput);
 
   const pendingTypingColors = { text: undefined, highlight: undefined, fontSize: undefined, used: false, armedAt: 0 };
-  const pendingInlineFormats = { bold: undefined, italic: undefined, strike: undefined, code: undefined };
+  const pendingInlineFormats = { bold: undefined, italic: undefined, underline: undefined, strike: undefined, code: undefined };
   const PENDING_COLOR_META = 'cmePendingColorApplied';
 
   const customExts = buildCustomExtensions(TiptapVendor, {
@@ -2207,7 +2210,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     const hasPendingText = pendingTypingColors.text !== undefined;
     const hasPendingHl = pendingTypingColors.highlight !== undefined;
     const hasPendingFs = pendingTypingColors.fontSize !== undefined;
-    const activeFmtKeys = ['bold', 'italic', 'strike', 'code'].filter((k) => pendingInlineFormats[k] !== undefined);
+    const activeFmtKeys = ['bold', 'italic', 'underline', 'strike', 'code'].filter((k) => pendingInlineFormats[k] !== undefined);
     if (!hasPendingText && !hasPendingHl && !hasPendingFs && !activeFmtKeys.length) return;
     const { state, view } = tiptap;
     const maxPos = state.doc.content.size;
@@ -2913,6 +2916,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   const ACTIVE_MARK_CMD_MAP = [
     ['bold', 'bold'],
     ['italic', 'italic'],
+    ['underline', 'underline'],
     ['strike', 'strike'],
     ['inlineCode', 'code'],
     ['bullet', 'bulletList'],
@@ -4688,7 +4692,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       const nextOn = !currentlyActive;
       pendingInlineFormats[markName] = nextOn ? 'on' : 'off';
       if (nextOn) {
-        ['bold', 'italic', 'strike', 'code'].forEach((other) => {
+        ['bold', 'italic', 'underline', 'strike', 'code'].forEach((other) => {
           if (other === markName) return;
           const otherType = state.schema.marks[other];
           if (otherType && (markType.excludes(otherType) || otherType.excludes(markType))) {
@@ -4710,6 +4714,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     const ch = tiptap.chain();
     if (markName === 'bold') ch.toggleBold().run();
     else if (markName === 'italic') ch.toggleItalic().run();
+    else if (markName === 'underline') ch.toggleUnderline().run();
     else if (markName === 'strike') ch.toggleStrike().run();
     else if (markName === 'code') ch.toggleCode().run();
     syncActiveMarksUI();
@@ -4740,7 +4745,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
     if (mode !== 'wysiwyg') {
       const snippets = {
-        bold: '**加粗文字**', italic: '*斜体文字*', strike: '~~删除线~~',
+        bold: '**加粗文字**', italic: '*斜体文字*', underline: '<u>下划线文字</u>', strike: '~~删除线~~',
         highlight: '==高亮重点==', inlineCode: '`代码`',
         bullet: '\n- 列表项', ordered: '\n1. 列表项', task: '\n- [ ] 待办事项',
         quote: '\n> 引用内容',
@@ -4758,6 +4763,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
     if (cmd === 'bold') { toggleInlineFormat('bold'); return; }
     if (cmd === 'italic') { toggleInlineFormat('italic'); return; }
+    if (cmd === 'underline') { toggleInlineFormat('underline'); return; }
     if (cmd === 'strike') { toggleInlineFormat('strike'); return; }
     if (cmd === 'inlineCode') { toggleInlineFormat('code'); return; }
 
