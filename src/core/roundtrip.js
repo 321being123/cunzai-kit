@@ -14,6 +14,25 @@ var LINE_HEIGHT_TOKEN_MAP = {
   '2-5': '2.5', '2.5': '2.5',
   '3': '3',
 };
+var FONT_SIZE_TOKEN_SET = {
+  '12': '12', '13': '13', '14': '14', '15': '15', '16': '16', '18': '18',
+  '20': '20', '22': '22', '24': '24', '28': '28', '32': '32', '36': '36',
+};
+
+function normalizeFontSize(val) {
+  if (val == null) return null;
+  var m = String(val).trim().match(/^(\d{2})(?:px)?$/i);
+  return (m && FONT_SIZE_TOKEN_SET[m[1]]) ? FONT_SIZE_TOKEN_SET[m[1]] : null;
+}
+
+function extractFontSizeFromTagAttrs(attrStr) {
+  var s = String(attrStr || '');
+  var dataM = s.match(/\bdata-cme-fs\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))/i);
+  if (dataM) return normalizeFontSize(dataM[1] || dataM[2] || dataM[3]);
+  var clsM = s.match(/\bcme-fs-(\d{2})\b/i);
+  if (clsM) return normalizeFontSize(clsM[1]);
+  return null;
+}
 
 function normalizeLineHeight(val) {
   if (val == null) return null;
@@ -719,14 +738,18 @@ function parseInlineToTiptap(src, activeMarks) {
       }
     }
 
-    // 字体颜色 <span class="cme-fg-...">...</span>（或 data-cme-fg="..."）
+    // 字体颜色 / 字号 <span class="cme-fg-... cme-fs-...">...</span>
     if (s[i] === '<' && /^<span\s+[^>]*>/i.test(s.slice(i))) {
       var spanMatched = matchBalancedInlineTag(s, i, 'span');
       if (spanMatched) {
         var fgColorId = extractColorIdFromTagAttrs(spanMatched.attrs, 'fg');
-        if (fgColorId) {
-          var fgNodes = parseInlineToTiptap(spanMatched.inner, marks.concat([{ type: 'textColor', attrs: { color: fgColorId } }]));
-          out = out.concat(fgNodes);
+        var fsSize = extractFontSizeFromTagAttrs(spanMatched.attrs);
+        if (fgColorId || fsSize) {
+          var spanAddedMarks = [];
+          if (fgColorId) spanAddedMarks.push({ type: 'textColor', attrs: { color: fgColorId } });
+          if (fsSize) spanAddedMarks.push({ type: 'fontSize', attrs: { size: fsSize } });
+          var spanNodes = parseInlineToTiptap(spanMatched.inner, marks.concat(spanAddedMarks));
+          out = out.concat(spanNodes);
           i = spanMatched.end;
           continue;
         }
@@ -1076,6 +1099,9 @@ function applyMarks(text, marks) {
     } else if (m.type === 'textColor') {
       var fgId = m.attrs && m.attrs.color ? normalizeColorId(m.attrs.color) : null;
       if (fgId) s = '<span class="cme-fg-' + fgId + '">' + s + '</span>';
+    } else if (m.type === 'fontSize') {
+      var fsVal = m.attrs && m.attrs.size ? normalizeFontSize(m.attrs.size) : null;
+      if (fsVal) s = '<span class="cme-fs-' + fsVal + '">' + s + '</span>';
     } else if (m.type === 'link') {
       var href = (m.attrs && m.attrs.href) || '';
       s = '[' + s + '](' + href + ')';

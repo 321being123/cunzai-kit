@@ -229,3 +229,27 @@ test('图片增强属性（尺寸/旋转/对齐/样式/超链接）三态往返�
   const resetOut = tiptapDocToMarkdown(cloned, md, true);
   assert.ok(resetOut.includes('![卡片图](https://cdn.example.com/b.webp)'));
 });
+
+test('正文字号（cme-fs-*）与颜色/加粗叠加三态往返保真，清除后回归纯文本', () => {
+  const md = '默认字号 <span class="cme-fs-20">二十号字</span> 与 <span class="cme-fg-df2a3f"><span class="cme-fs-18">**红大粗**</span></span>';
+  const doc = markdownToTiptapDoc(md);
+  assert.equal(tiptapDocToMarkdown(doc, md, false), md);
+
+  const paraContent = doc.content[0].content;
+  const fs20 = paraContent.find((n) => n.text === '二十号字');
+  assert.ok(fs20 && fs20.marks.some((m) => m.type === 'fontSize' && m.attrs.size === '20'));
+  const combo = paraContent.find((n) => n.text === '红大粗');
+  assert.ok(combo && combo.marks.some((m) => m.type === 'fontSize' && m.attrs.size === '18'));
+  assert.ok(combo && combo.marks.some((m) => m.type === 'textColor' && m.attrs.color === 'df2a3f'));
+  assert.ok(combo && combo.marks.some((m) => m.type === 'bold'));
+
+  const cloned = JSON.parse(JSON.stringify(doc));
+  cloned.content[0].attrs.cleanHash = null;
+  const out = tiptapDocToMarkdown(cloned, md, true).trim();
+  assert.ok(out.includes('<span class="cme-fs-20">二十号字</span>'));
+  assert.ok(out.includes('cme-fs-18') && out.includes('cme-fg-df2a3f') && out.includes('**') && out.includes('红大粗'));
+  const reparsed = markdownToTiptapDoc(out).content[0].content.find((n) => n.text === '红大粗');
+  assert.ok(reparsed && reparsed.marks.some((m) => m.type === 'fontSize' && m.attrs.size === '18'));
+  assert.ok(reparsed && reparsed.marks.some((m) => m.type === 'textColor' && m.attrs.color === 'df2a3f'));
+  assert.ok(reparsed && reparsed.marks.some((m) => m.type === 'bold'));
+});

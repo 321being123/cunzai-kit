@@ -1148,3 +1148,80 @@ test('图片独立浮动工具栏（旋转/裁剪/尺寸/超链接/对齐/样式
 
   ed.destroy();
 });
+
+test('正文字体字号选择器支持选区设置、空选区连续打字/IME、标题行自动禁用、源码模式与按需隐藏', () => {
+  const dom = new JSDOM('<!DOCTYPE html><html><body><div id="host1"></div><div id="host2"></div></body></html>', {
+    runScripts: 'outside-only',
+    url: 'https://font-size.example.com/',
+  });
+  const { window } = dom;
+  window.requestAnimationFrame = () => 0;
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/reader.iife.min.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/editor.iife.min.js'), 'utf8'));
+
+  const host1 = window.document.getElementById('host1');
+  const ed1 = window.CunzaiMarkdownEditor.create(host1, { value: '# 一级标题\n\n正文段落' });
+  const { view } = ed1._tiptap;
+  const fsTrigger = host1.querySelector('[data-se-fs-trigger]');
+  const fsLabel = fsTrigger.querySelector('.se-fs-trigger-label');
+  const fsMenu = host1.querySelector('.se-fs-menu');
+  assert.ok(fsTrigger && fsMenu, '应渲染正文字号下拉触发器与面板');
+  assert.equal(fsMenu.querySelectorAll('[data-se-fs-val]').length, 13, '应包含 默认 与 12px~36px 共 13 档字号');
+  assert.ok(!/\bstyle\s*=/i.test(fsMenu.innerHTML), '字号下拉菜单不应含内联 style');
+
+  // 1. 光标位于标题行时，正文字号按钮应置灰禁用且点击不展开菜单
+  ed1._tiptap.commands.setTextSelection(3);
+  assert.equal(fsTrigger.disabled, true, '标题行应禁用正文字号选择');
+  assert.equal(fsTrigger.classList.contains('is-disabled'), true);
+  fsTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(fsMenu.classList.contains('hidden'), true, '标题行点击字号按钮不应展开菜单');
+
+  // 2. 光标移入正文段落后恢复可用，划选正文设为 20px 再切回默认
+  ed1._tiptap.commands.setTextSelection({ from: 7, to: 11 });
+  assert.equal(fsTrigger.disabled, false, '正文行字号按钮应恢复可用');
+  fsTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(fsMenu.classList.contains('hidden'), false);
+  fsMenu.querySelector('[data-se-fs-val="20"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(fsMenu.classList.contains('hidden'), true);
+  assert.equal(fsLabel.textContent, '20px');
+  assert.ok(ed1.getValue().includes('<span class="cme-fs-20">正文段落</span>'), `应输出 cme-fs-20，实际: ${ed1.getValue()}`);
+
+  fsTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  fsMenu.querySelector('[data-se-fs-val="default"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(fsLabel.textContent, '字号');
+  assert.equal(ed1.getValue().trim(), '# 一级标题\n\n正文段落');
+
+  // 3. 空选区设为 24px 后新打字（含模拟 IME）自动带上 24px；光标跳进标题行打字不会污染标题
+  ed1._tiptap.commands.setTextSelection(11);
+  fsTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  fsMenu.querySelector('[data-se-fs-val="24"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  const stBody = ed1._tiptap.state;
+  view.dispatch(stBody.tr.insert(stBody.selection.from, stBody.schema.text('大号新字')));
+  assert.ok(ed1.getValue().includes('<span class="cme-fs-24">大号新字</span>'), `空选区打字应带 24px，实际: ${ed1.getValue()}`);
+
+  ed1._tiptap.commands.setTextSelection(3);
+  assert.equal(fsTrigger.disabled, true);
+  const stH = ed1._tiptap.state;
+  view.dispatch(stH.tr.insert(stH.selection.from, stH.schema.text('标')));
+  assert.ok(!ed1.getValue().split('\n')[0].includes('cme-fs-'), '标题行新打字不应被正文字号待命态污染');
+
+  // 4. 源码模式：正文选中文字包裹 cme-fs-18，标题行保持禁用
+  ed1.setMode('source');
+  const ta = host1.querySelector('.se-source-textarea');
+  ta.value = '# 标题\n源码正文';
+  ta.selectionStart = 5;
+  ta.selectionEnd = 9;
+  ta.dispatchEvent(new window.Event('mouseup', { bubbles: true }));
+  assert.equal(fsTrigger.disabled, false);
+  fsTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  fsMenu.querySelector('[data-se-fs-val="18"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(ed1.getValue(), '# 标题\n<span class="cme-fs-18">源码正文</span>');
+
+  // 5. 支持 toolbar.hideActions: ['fontSize'] 按需隐藏
+  const host2 = window.document.getElementById('host2');
+  const ed2 = window.CunzaiMarkdownEditor.create(host2, { toolbar: { hideActions: ['fontSize'] } });
+  assert.equal(host2.querySelector('[data-se-fs-trigger]'), null);
+
+  ed1.destroy();
+  ed2.destroy();
+});

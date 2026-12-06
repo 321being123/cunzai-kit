@@ -61,6 +61,18 @@
 .cme-content .cme-lh-2 { line-height: 2; }
 .cme-content .cme-lh-2-5 { line-height: 2.5; }
 .cme-content .cme-lh-3 { line-height: 3; }
+.cme-content .cme-fs-12 { font-size: 12px; }
+.cme-content .cme-fs-13 { font-size: 13px; }
+.cme-content .cme-fs-14 { font-size: 14px; }
+.cme-content .cme-fs-15 { font-size: 15px; }
+.cme-content .cme-fs-16 { font-size: 16px; }
+.cme-content .cme-fs-18 { font-size: 18px; }
+.cme-content .cme-fs-20 { font-size: 20px; }
+.cme-content .cme-fs-22 { font-size: 22px; }
+.cme-content .cme-fs-24 { font-size: 24px; }
+.cme-content .cme-fs-28 { font-size: 28px; }
+.cme-content .cme-fs-32 { font-size: 32px; }
+.cme-content .cme-fs-36 { font-size: 36px; }
 .cme-content ul,
 .cme-content ol { padding-inline-start: 2em; margin: 0 0 1.1em; }
 .cme-content img {

@@ -104,7 +104,7 @@ export interface EditorToolbarOptions {
   showExport?: boolean;
   /** 是否显示「打印 / PDF」项，默认 true */
   showPrint?: boolean;
-  /** 细粒度隐藏指定工具栏动作（如 'more' | 'modeSwitch' | 'wysiwyg' | 'split' | 'source' | 'exportMd' | 'printPdf' | 'textColor' | 'highlight' | 'align' | 'lineHeight' | 'hr'） */
+  /** 细粒度隐藏指定工具栏动作（如 'more' | 'modeSwitch' | 'wysiwyg' | 'split' | 'source' | 'exportMd' | 'printPdf' | 'textColor' | 'highlight' | 'fontSize' | 'align' | 'lineHeight' | 'hr'） */
   hideActions?: string[];
 }
 
@@ -164,6 +164,11 @@ export interface AlignOptionItem {
   label: string;
 }
 
+export interface FontSizeOptionItem {
+  value: 'default' | '12' | '13' | '14' | '15' | '16' | '18' | '20' | '22' | '24' | '28' | '32' | '36';
+  label: string;
+}
+
 export interface LineHeightOptionItem {
   value: 'default' | '1' | '1.15' | '1.5' | '1.75' | '2' | '2.5' | '3';
   label: string;
@@ -175,6 +180,7 @@ export interface ImageStyleOptionItem {
 }
 
 export declare const HEADING_OPTIONS: readonly HeadingOptionItem[];
+export declare const FONT_SIZE_OPTIONS: readonly FontSizeOptionItem[];
 export declare const ALIGN_OPTIONS: readonly AlignOptionItem[];
 export declare const LINE_HEIGHT_OPTIONS: readonly LineHeightOptionItem[];
 export declare const IMAGE_SIZE_PRESETS: readonly string[];

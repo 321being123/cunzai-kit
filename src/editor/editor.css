@@ -229,6 +229,100 @@
   white-space: nowrap;
 }
 
+/* 正文字号下拉选择器 */
+.se-fs-trigger {
+  gap: 3px;
+  min-width: 54px;
+  padding: 0 6px;
+  justify-content: space-between;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cme-text, #0f172a);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.se-fs-trigger:hover,
+.se-fs-trigger.is-open {
+  border-color: #cbd5e1;
+  background: #eef1f5;
+  color: var(--cme-text, #0f172a);
+}
+.se-fs-trigger.is-active {
+  border-color: var(--cme-active-border, var(--cme-primary-border));
+  background: var(--cme-active-bg, var(--cme-primary-soft));
+  color: var(--cme-active-color, var(--cme-primary));
+}
+.se-fs-trigger-label {
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.se-fs-trigger-caret {
+  display: inline-flex;
+  align-items: center;
+  color: #64748b;
+}
+.se-fs-trigger-caret .se-ico {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.15s ease;
+}
+.se-fs-trigger.is-open .se-fs-trigger-caret .se-ico {
+  transform: rotate(180deg);
+}
+.se-fs-menu {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 42;
+  width: 112px;
+  max-height: 296px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--cme-border, #e2e8f0);
+  border-radius: 10px;
+  background: var(--cme-surface, #ffffff);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
+}
+.se-fs-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cme-text, #1f2329);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.se-fs-option:hover {
+  background: #f2f3f5;
+}
+.se-fs-option.is-active {
+  background: var(--cme-active-bg, var(--cme-primary-soft));
+  color: var(--cme-active-color, var(--cme-primary));
+  font-weight: 600;
+}
+.se-fs-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  opacity: 0;
+}
+.se-fs-option.is-active .se-fs-check {
+  opacity: 1;
+}
+.se-fs-check .se-ico {
+  width: 14px;
+  height: 14px;
+}
+
 /* 字体颜色与高亮底色分裂按钮及调色板面板 */
 .se-color-split {
   display: inline-flex;
@@ -1092,6 +1186,18 @@
 .se-prosemirror .cme-lh-2 { line-height: 2; }
 .se-prosemirror .cme-lh-2-5 { line-height: 2.5; }
 .se-prosemirror .cme-lh-3 { line-height: 3; }
+.se-prosemirror .cme-fs-12 { font-size: 12px; }
+.se-prosemirror .cme-fs-13 { font-size: 13px; }
+.se-prosemirror .cme-fs-14 { font-size: 14px; }
+.se-prosemirror .cme-fs-15 { font-size: 15px; }
+.se-prosemirror .cme-fs-16 { font-size: 16px; }
+.se-prosemirror .cme-fs-18 { font-size: 18px; }
+.se-prosemirror .cme-fs-20 { font-size: 20px; }
+.se-prosemirror .cme-fs-22 { font-size: 22px; }
+.se-prosemirror .cme-fs-24 { font-size: 24px; }
+.se-prosemirror .cme-fs-28 { font-size: 28px; }
+.se-prosemirror .cme-fs-32 { font-size: 32px; }
+.se-prosemirror .cme-fs-36 { font-size: 36px; }
 .se-prosemirror table {
   border-collapse: collapse;
   width: 100%;

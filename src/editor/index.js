@@ -95,6 +95,35 @@ export const HEADING_OPTIONS = [
   { level: 6, cmd: 'h6', label: '标题6', shortcut: 'Alt Ctrl 6' },
 ];
 
+export const FONT_SIZE_OPTIONS = [
+  { value: 'default', label: '默认' },
+  { value: '12', label: '12px' },
+  { value: '13', label: '13px' },
+  { value: '14', label: '14px' },
+  { value: '15', label: '15px' },
+  { value: '16', label: '16px' },
+  { value: '18', label: '18px' },
+  { value: '20', label: '20px' },
+  { value: '22', label: '22px' },
+  { value: '24', label: '24px' },
+  { value: '28', label: '28px' },
+  { value: '32', label: '32px' },
+  { value: '36', label: '36px' },
+];
+
+const FONT_SIZE_VALUE_SET = {
+  '12': '12', '13': '13', '14': '14', '15': '15', '16': '16', '18': '18',
+  '20': '20', '22': '22', '24': '24', '28': '28', '32': '32', '36': '36',
+};
+
+function normalizeFontSizeVal(val) {
+  if (val == null) return null;
+  const s = String(val).trim();
+  if (!s || s === 'default') return null;
+  const m = s.match(/^(\d{2})(?:px)?$/i);
+  return (m && FONT_SIZE_VALUE_SET[m[1]]) ? FONT_SIZE_VALUE_SET[m[1]] : null;
+}
+
 export const ALIGN_OPTIONS = [
   { value: 'left', icon: 'alignLeft', label: '左对齐' },
   { value: 'center', icon: 'alignCenter', label: '居中对齐' },
@@ -331,6 +360,56 @@ function buildCustomExtensions(vendor, ctxOpts) {
     },
   });
 
+  const FontSizeMark = Mark.create({
+    name: 'fontSize',
+    inclusive: true,
+    excludes: 'fontSize',
+    addAttributes() {
+      return {
+        size: {
+          default: null,
+          parseHTML(element) {
+            const attr = element.getAttribute('data-cme-fs');
+            if (attr) return normalizeFontSizeVal(attr);
+            const cls = (element.getAttribute('class') || '').match(/\bcme-fs-(\d{2})\b/i);
+            return cls ? normalizeFontSizeVal(cls[1]) : null;
+          },
+          renderHTML(attrs) {
+            const sz = normalizeFontSizeVal(attrs && attrs.size);
+            if (!sz) return {};
+            return { class: 'cme-fs-' + sz, 'data-cme-fs': sz };
+          },
+        },
+      };
+    },
+    parseHTML() {
+      return [
+        { tag: 'span[data-cme-fs]' },
+        {
+          tag: 'span[class]',
+          getAttrs(element) {
+            const cls = (element.getAttribute('class') || '').match(/\bcme-fs-(\d{2})\b/i);
+            const sz = cls ? normalizeFontSizeVal(cls[1]) : null;
+            return sz ? { size: sz } : false;
+          },
+        },
+      ];
+    },
+    renderHTML({ HTMLAttributes }) {
+      return ['span', mergeAttributes(HTMLAttributes), 0];
+    },
+    addCommands() {
+      return {
+        setFontSize: (sizeVal) => ({ commands }) => {
+          const sz = normalizeFontSizeVal(sizeVal);
+          if (!sz) return commands.unsetMark(this.name);
+          return commands.setMark(this.name, { size: sz });
+        },
+        unsetFontSize: () => ({ commands }) => commands.unsetMark(this.name),
+      };
+    },
+  });
+
   const CmeHighlightMark = Highlight.extend({
     inclusive: true,
     excludes: 'highlight',
@@ -528,14 +607,16 @@ function buildCustomExtensions(vendor, ctxOpts) {
             if (!pendingTypingColors && !pendingInlineFormats) return null;
             const hasPendingText = pendingTypingColors && pendingTypingColors.text !== undefined;
             const hasPendingHl = pendingTypingColors && pendingTypingColors.highlight !== undefined;
+            const hasPendingFs = pendingTypingColors && pendingTypingColors.fontSize !== undefined;
             const activeFormatKeys = pendingInlineFormats
               ? INLINE_FORMAT_KEYS.filter((k) => pendingInlineFormats[k] !== undefined)
               : [];
-            if (!hasPendingText && !hasPendingHl && !activeFormatKeys.length) return null;
+            if (!hasPendingText && !hasPendingHl && !hasPendingFs && !activeFormatKeys.length) return null;
             if (typeof isSuppressingChange === 'function' && isSuppressingChange()) {
               if (pendingTypingColors) {
                 pendingTypingColors.text = undefined;
                 pendingTypingColors.highlight = undefined;
+                pendingTypingColors.fontSize = undefined;
                 pendingTypingColors.used = false;
               }
               if (pendingInlineFormats) {
@@ -551,10 +632,11 @@ function buildCustomExtensions(vendor, ctxOpts) {
             const docChanged = transactions.some((t) => t.docChanged);
             const textColorType = newState.schema.marks.textColor;
             const highlightType = newState.schema.marks.highlight;
+            const fontSizeType = newState.schema.marks.fontSize;
 
             function parentAllowsMark(parentNode, mType) {
               if (!mType || !parentNode || !parentNode.type) return false;
-              if (parentNode.type.name === 'heading' && mType.name === 'bold') return false;
+              if (parentNode.type.name === 'heading' && (mType.name === 'bold' || mType.name === 'fontSize')) return false;
               return typeof parentNode.type.allowsMarkType === 'function'
                 ? parentNode.type.allowsMarkType(mType)
                 : true;
@@ -580,6 +662,12 @@ function buildCustomExtensions(vendor, ctxOpts) {
                 marks = marks.filter((m) => m.type !== highlightType);
                 if (pendingTypingColors.highlight !== 'clear' && parentAllowsMark(parentNode, highlightType)) {
                   marks = highlightType.create({ color: pendingTypingColors.highlight }).addToSet(marks);
+                }
+              }
+              if (hasPendingFs && fontSizeType) {
+                marks = marks.filter((m) => m.type !== fontSizeType);
+                if (pendingTypingColors.fontSize !== 'clear' && parentAllowsMark(parentNode, fontSizeType)) {
+                  marks = fontSizeType.create({ size: pendingTypingColors.fontSize }).addToSet(marks);
                 }
               }
               for (const fk of activeFormatKeys) {
@@ -697,6 +785,17 @@ function buildCustomExtensions(vendor, ctxOpts) {
                     }
                   } else if (parentAllowsMark(parent, highlightType) && !node.marks.some((m) => m.type === highlightType && m.attrs.color === pendingTypingColors.highlight)) {
                     tr.addMark(segFrom, segTo, highlightType.create({ color: pendingTypingColors.highlight }));
+                    modified = true;
+                  }
+                }
+                if (hasPendingFs && fontSizeType) {
+                  if (pendingTypingColors.fontSize === 'clear') {
+                    if (node.marks.some((m) => m.type === fontSizeType)) {
+                      tr.removeMark(segFrom, segTo, fontSizeType);
+                      modified = true;
+                    }
+                  } else if (parentAllowsMark(parent, fontSizeType) && !node.marks.some((m) => m.type === fontSizeType && m.attrs.size === pendingTypingColors.fontSize)) {
+                    tr.addMark(segFrom, segTo, fontSizeType.create({ size: pendingTypingColors.fontSize }));
                     modified = true;
                   }
                 }
@@ -1486,6 +1585,7 @@ function buildCustomExtensions(vendor, ctxOpts) {
 
   return [
     TextColorMark,
+    FontSizeMark,
     CmeHighlightMark,
     TextAlignExtension,
     LineHeightExtension,
@@ -1610,9 +1710,17 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
   const showTextColor = !hiddenActions.has('textColor');
   const showHighlight = !hiddenActions.has('highlight');
+  const showFontSize = !hiddenActions.has('fontSize');
   const showAlign = !hiddenActions.has('align');
   const showLineHeight = !hiddenActions.has('lineHeight');
   const showHr = !hiddenActions.has('hr');
+
+  const fontSizeBtnHtml = showFontSize
+    ? '<button type="button" class="se-tb-btn se-fs-trigger" data-se-fs-trigger="1" title="正文字号" aria-label="正文字号" aria-haspopup="menu" aria-expanded="false">' +
+        '<span class="se-fs-trigger-label">字号</span>' +
+        '<span class="se-fs-trigger-caret" aria-hidden="true">' + SE_ICONS.chevronDown + '</span>' +
+      '</button>'
+    : '';
 
   const alignBtnHtml = showAlign
     ? '<button type="button" class="se-tb-btn se-align-trigger" data-se-align-trigger="1" title="对齐方式" aria-label="对齐方式" aria-haspopup="menu" aria-expanded="false">' +
@@ -1664,6 +1772,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
         '<span class="se-heading-trigger-label">正文</span>' +
         '<span class="se-heading-trigger-caret" aria-hidden="true">' + SE_ICONS.chevronDown + '</span>' +
       '</button>' +
+      fontSizeBtnHtml +
     '</div>' +
     '<div class="se-tb-group">' +
       iconBtn('bold', 'bold', '加粗 (Ctrl+B)') +
@@ -1856,6 +1965,19 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
   const headingTrigger = toolbar.querySelector('[data-se-heading-trigger]');
   const headingTriggerLabel = headingTrigger ? headingTrigger.querySelector('.se-heading-trigger-label') : null;
+  const fsTrigger = toolbar.querySelector('[data-se-fs-trigger]');
+  const fsTriggerLabel = fsTrigger ? fsTrigger.querySelector('.se-fs-trigger-label') : null;
+
+  const fsMenu = document.createElement('div');
+  fsMenu.className = 'se-fs-menu hidden';
+  fsMenu.setAttribute('role', 'menu');
+  fsMenu.setAttribute('aria-label', '选择正文字号');
+  fsMenu.innerHTML = FONT_SIZE_OPTIONS.map((opt) => (
+    '<button type="button" class="se-fs-option' + (opt.value === 'default' ? ' is-active' : '') + '" role="menuitemradio" aria-checked="' + (opt.value === 'default' ? 'true' : 'false') + '" data-se-fs-val="' + opt.value + '">' +
+      '<span class="se-fs-check" aria-hidden="true">' + SE_ICONS.check + '</span>' +
+      '<span>' + escapeHtml(opt.label) + '</span>' +
+    '</button>'
+  )).join('');
 
   const headingMenu = document.createElement('div');
   headingMenu.className = 'se-heading-menu hidden';
@@ -1953,6 +2075,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   hostEl.appendChild(imgAlignMenu);
   hostEl.appendChild(imgStyleMenu);
   hostEl.appendChild(headingMenu);
+  hostEl.appendChild(fsMenu);
   hostEl.appendChild(colorMenu);
   hostEl.appendChild(alignMenu);
   hostEl.appendChild(lhMenu);
@@ -1962,7 +2085,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   hostEl.appendChild(mobileBar);
   hostEl.appendChild(fileInput);
 
-  const pendingTypingColors = { text: undefined, highlight: undefined, used: false, armedAt: 0 };
+  const pendingTypingColors = { text: undefined, highlight: undefined, fontSize: undefined, used: false, armedAt: 0 };
   const pendingInlineFormats = { bold: undefined, italic: undefined, strike: undefined, code: undefined };
   const PENDING_COLOR_META = 'cmePendingColorApplied';
 
@@ -2011,6 +2134,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       }
       markDirtyAndNotify();
       syncHeadingTriggerUI();
+      syncFontSizeTriggerUI();
       syncAlignTriggerUI();
       syncLineHeightTriggerUI();
       syncColorIndicatorsUI();
@@ -2021,6 +2145,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     onSelectionUpdate() {
       if (destroyed) return;
       syncHeadingTriggerUI();
+      syncFontSizeTriggerUI();
       syncAlignTriggerUI();
       syncLineHeightTriggerUI();
       syncColorIndicatorsUI();
@@ -2033,6 +2158,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       // 空选区切换 bold/italic/strike/code 只改 storedMarks，不触发 onUpdate/onSelectionUpdate，必须在此同步工具栏激活态
       syncActiveMarksUI();
       syncColorIndicatorsUI();
+      syncFontSizeTriggerUI();
     },
   });
 
@@ -2080,8 +2206,9 @@ export function createMarkdownEditor(hostEl, options = {}) {
     if (mode !== 'wysiwyg' || destroyed) return;
     const hasPendingText = pendingTypingColors.text !== undefined;
     const hasPendingHl = pendingTypingColors.highlight !== undefined;
+    const hasPendingFs = pendingTypingColors.fontSize !== undefined;
     const activeFmtKeys = ['bold', 'italic', 'strike', 'code'].filter((k) => pendingInlineFormats[k] !== undefined);
-    if (!hasPendingText && !hasPendingHl && !activeFmtKeys.length) return;
+    if (!hasPendingText && !hasPendingHl && !hasPendingFs && !activeFmtKeys.length) return;
     const { state, view } = tiptap;
     const maxPos = state.doc.content.size;
     const from = Math.max(0, Math.min(fromPos, maxPos));
@@ -2090,6 +2217,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
     const textColorType = state.schema.marks.textColor;
     const highlightType = state.schema.marks.highlight;
+    const fontSizeType = state.schema.marks.fontSize;
     const tr = state.tr;
     let modified = false;
 
@@ -2102,7 +2230,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
         mType
         && parent
         && parent.type
-        && !(parent.type.name === 'heading' && mType.name === 'bold')
+        && !(parent.type.name === 'heading' && (mType.name === 'bold' || mType.name === 'fontSize'))
         && (typeof parent.type.allowsMarkType !== 'function' || parent.type.allowsMarkType(mType))
       );
       if (hasPendingText && textColorType) {
@@ -2120,6 +2248,15 @@ export function createMarkdownEditor(hostEl, options = {}) {
           modified = true;
         } else if (allows(highlightType)) {
           tr.addMark(segFrom, segTo, highlightType.create({ color: pendingTypingColors.highlight }));
+          modified = true;
+        }
+      }
+      if (hasPendingFs && fontSizeType) {
+        if (pendingTypingColors.fontSize === 'clear') {
+          tr.removeMark(segFrom, segTo, fontSizeType);
+          modified = true;
+        } else if (allows(fontSizeType)) {
+          tr.addMark(segFrom, segTo, fontSizeType.create({ size: pendingTypingColors.fontSize }));
           modified = true;
         }
       }
@@ -2143,7 +2280,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
         mType
         && curParent
         && curParent.type
-        && !(curParent.type.name === 'heading' && mType.name === 'bold')
+        && !(curParent.type.name === 'heading' && (mType.name === 'bold' || mType.name === 'fontSize'))
         && (typeof curParent.type.allowsMarkType !== 'function' || curParent.type.allowsMarkType(mType))
       );
       let stored = (state.storedMarks || state.selection.$from.marks()).slice();
@@ -2157,6 +2294,12 @@ export function createMarkdownEditor(hostEl, options = {}) {
         stored = stored.filter((m) => m.type !== highlightType);
         if (pendingTypingColors.highlight !== 'clear' && allowsCur(highlightType)) {
           stored = highlightType.create({ color: pendingTypingColors.highlight }).addToSet(stored);
+        }
+      }
+      if (hasPendingFs && fontSizeType) {
+        stored = stored.filter((m) => m.type !== fontSizeType);
+        if (pendingTypingColors.fontSize !== 'clear' && allowsCur(fontSizeType)) {
+          stored = fontSizeType.create({ size: pendingTypingColors.fontSize }).addToSet(stored);
         }
       }
       for (const fk of activeFmtKeys) {
@@ -2230,6 +2373,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     }
     markDirtyAndNotify();
     syncHeadingTriggerUI();
+    syncFontSizeTriggerUI();
     syncAlignTriggerUI();
     syncLineHeightTriggerUI();
     syncActiveMarksUI();
@@ -2240,6 +2384,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     sourceTextarea.addEventListener(evtName, () => {
       if (destroyed || mode === 'wysiwyg') return;
       syncHeadingTriggerUI();
+      syncFontSizeTriggerUI();
       syncAlignTriggerUI();
       syncLineHeightTriggerUI();
       syncActiveMarksUI();
@@ -2465,6 +2610,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   }
 
   function openHeadingMenu() {
+    closeFontSizeMenu();
     closeColorMenu();
     closeAlignMenu();
     closeLineHeightMenu();
@@ -2526,7 +2672,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     });
   }
 
-  headingMenu.addEventListener('mousedown', (e) => {
+    headingMenu.addEventListener('mousedown', (e) => {
     const optBtn = e.target.closest('[data-se-heading-level]');
     if (!optBtn) return;
     e.preventDefault();
@@ -2535,10 +2681,179 @@ export function createMarkdownEditor(hostEl, options = {}) {
     applyHeadingLevel(lv);
   });
 
+  // ---------- 正文字号下拉选择器 ----------
+  let fsMenuOpen = false;
+  let activeFontSize = null;
+
+  function getActiveFontSize() {
+    if (mode !== 'wysiwyg') return activeFontSize;
+    if (isSelectionInHeading()) return null;
+    if (tiptap.state.selection.empty && pendingTypingColors.fontSize !== undefined) {
+      return pendingTypingColors.fontSize === 'clear' ? null : normalizeFontSizeVal(pendingTypingColors.fontSize);
+    }
+    const attrs = tiptap.getAttributes('fontSize');
+    return attrs && attrs.size ? normalizeFontSizeVal(attrs.size) : null;
+  }
+
+  function syncFontSizeTriggerUI() {
+    const disabled = isSelectionInHeading();
+    const cur = disabled ? null : getActiveFontSize();
+    activeFontSize = cur;
+    if (disabled && fsMenuOpen) closeFontSizeMenu();
+    if (fsTrigger) {
+      fsTrigger.disabled = disabled;
+      fsTrigger.classList.toggle('is-disabled', disabled);
+      fsTrigger.classList.toggle('is-active', !disabled && !!cur);
+      if (disabled) fsTrigger.setAttribute('aria-disabled', 'true');
+      else fsTrigger.removeAttribute('aria-disabled');
+      fsTrigger.setAttribute('title', disabled ? '标题行使用固定标题字号' : (cur ? ('正文字号（' + cur + 'px）') : '正文字号（默认）'));
+    }
+    if (fsTriggerLabel) {
+      fsTriggerLabel.textContent = cur ? (cur + 'px') : '字号';
+    }
+    const valKey = cur || 'default';
+    Array.prototype.forEach.call(fsMenu.querySelectorAll('[data-se-fs-val]'), (btn) => {
+      const active = btn.getAttribute('data-se-fs-val') === valKey;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function positionFontSizeMenu() {
+    if (!fsTrigger) return;
+    try {
+      const hostRect = hostEl.getBoundingClientRect();
+      const btnRect = fsTrigger.getBoundingClientRect();
+      const menuWidth = 112;
+      const maxX = hostRect.width > menuWidth + 16 ? hostRect.width - menuWidth - 8 : 8;
+      const rawX = btnRect.width ? (btnRect.left - hostRect.left) : 8;
+      const rawY = btnRect.height ? (btnRect.bottom - hostRect.top + 6) : 42;
+      const x = Math.max(8, Math.min(maxX, rawX));
+      const y = Math.max(36, rawY);
+      fsMenu.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)';
+    } catch {
+      fsMenu.style.transform = 'translate3d(8px,42px,0)';
+    }
+  }
+
+  function closeFontSizeMenu() {
+    if (!fsMenuOpen) return;
+    fsMenuOpen = false;
+    fsMenu.classList.add('hidden');
+    if (fsTrigger) {
+      fsTrigger.classList.remove('is-open');
+      fsTrigger.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function openFontSizeMenu() {
+    if (isSelectionInHeading()) return;
+    closeHeadingMenu();
+    closeColorMenu();
+    closeAlignMenu();
+    closeLineHeightMenu();
+    closeMoreMenu();
+    closeImageSubMenus();
+    syncFontSizeTriggerUI();
+    fsMenuOpen = true;
+    fsMenu.classList.remove('hidden');
+    if (fsTrigger) {
+      fsTrigger.classList.add('is-open');
+      fsTrigger.setAttribute('aria-expanded', 'true');
+    }
+    positionFontSizeMenu();
+  }
+
+  function toggleFontSizeMenu() {
+    if (isSelectionInHeading()) return;
+    if (fsMenuOpen) closeFontSizeMenu();
+    else openFontSizeMenu();
+  }
+
+  function applyFontSizeToSource(sizeVal) {
+    const val = sourceTextarea.value || '';
+    const start = Math.max(0, Math.min(sourceTextarea.selectionStart || 0, val.length));
+    const end = Math.max(start, Math.min(sourceTextarea.selectionEnd || start, val.length));
+    const selected = val.slice(start, end);
+    const sz = normalizeFontSizeVal(sizeVal);
+    let replacement = '';
+    if (!sz) {
+      replacement = selected.replace(/^<span\s+class="cme-fs-\d{2}">([\s\S]*)<\/span>$/i, '$1');
+    } else {
+      const inner = selected.replace(/^<span\s+class="cme-fs-\d{2}">([\s\S]*)<\/span>$/i, '$1') || '正文文字';
+      replacement = '<span class="cme-fs-' + sz + '">' + inner + '</span>';
+    }
+    sourceTextarea.value = val.slice(0, start) + replacement + val.slice(end);
+    sourceTextarea.selectionStart = start;
+    sourceTextarea.selectionEnd = start + replacement.length;
+    sourceTextarea.focus();
+    markDirtyAndNotify();
+    syncFontSizeTriggerUI();
+    scheduleSplitPreview();
+  }
+
+  function applyFontSize(rawVal) {
+    if (isSelectionInHeading()) return;
+    const sz = rawVal === 'default' || !rawVal ? null : normalizeFontSizeVal(rawVal);
+    activeFontSize = sz;
+
+    if (mode !== 'wysiwyg') {
+      applyFontSizeToSource(sz);
+      return;
+    }
+
+    if (tiptap.view && !tiptap.view.hasFocus()) {
+      try { tiptap.view.focus(); } catch {}
+    }
+
+    const { state } = tiptap;
+    const markType = state.schema.marks.fontSize;
+    if (!markType) return;
+
+    pendingTypingColors.fontSize = sz || 'clear';
+    pendingTypingColors.used = false;
+    pendingTypingColors.armedAt = Date.now();
+
+    if (state.selection.empty) {
+      const baseMarks = state.storedMarks || state.selection.$from.marks();
+      const nextMarks = sz
+        ? markType.create({ size: sz }).addToSet(baseMarks)
+        : baseMarks.filter((m) => m.type !== markType);
+      tiptap.view.dispatch(state.tr.setStoredMarks(nextMarks).setMeta(PENDING_COLOR_META, true));
+      syncFontSizeTriggerUI();
+      return;
+    }
+
+    const ch = tiptap.chain();
+    if (sz) ch.setFontSize(sz).run();
+    else ch.unsetFontSize().run();
+    syncFontSizeTriggerUI();
+  }
+
+  if (fsTrigger) {
+    fsTrigger.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      if (fsTrigger.disabled) return;
+      toggleFontSizeMenu();
+    });
+  }
+
+  fsMenu.addEventListener('mousedown', (e) => {
+    const optBtn = e.target.closest('[data-se-fs-val]');
+    if (!optBtn) return;
+    e.preventDefault();
+    const nextFs = optBtn.getAttribute('data-se-fs-val');
+    closeFontSizeMenu();
+    applyFontSize(nextFs);
+  });
+
   function handleDocMouseDown(e) {
     const target = e.target;
     if (headingMenuOpen && !headingMenu.contains(target) && !(headingTrigger && headingTrigger.contains(target))) {
       closeHeadingMenu();
+    }
+    if (fsMenuOpen && !fsMenu.contains(target) && !(fsTrigger && fsTrigger.contains(target))) {
+      closeFontSizeMenu();
     }
     if (colorMenuKind && !colorMenu.contains(target) && !(target && target.closest && target.closest('[data-se-color-trigger]'))) {
       closeColorMenu();
@@ -2566,6 +2881,10 @@ export function createMarkdownEditor(hostEl, options = {}) {
       if (headingMenuOpen) {
         e.preventDefault();
         closeHeadingMenu();
+      }
+      if (fsMenuOpen) {
+        e.preventDefault();
+        closeFontSizeMenu();
       }
       if (colorMenuKind) {
         e.preventDefault();
@@ -2674,6 +2993,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   function openMoreMenu() {
     if (!hasMoreItems) return;
     closeHeadingMenu();
+    closeFontSizeMenu();
     closeColorMenu();
     closeAlignMenu();
     closeLineHeightMenu();
@@ -2777,6 +3097,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
   function openAlignMenu() {
     closeHeadingMenu();
+    closeFontSizeMenu();
     closeColorMenu();
     closeLineHeightMenu();
     closeMoreMenu();
@@ -2940,6 +3261,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
   function openLineHeightMenu() {
     closeHeadingMenu();
+    closeFontSizeMenu();
     closeColorMenu();
     closeAlignMenu();
     closeMoreMenu();
@@ -3166,6 +3488,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
   function openColorMenu(kind, anchorEl) {
     closeHeadingMenu();
+    closeFontSizeMenu();
     closeAlignMenu();
     closeLineHeightMenu();
     closeMoreMenu();
@@ -3310,6 +3633,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   document.addEventListener('keydown', handleDocKeyDown);
   toolbar.addEventListener('scroll', () => {
     closeHeadingMenu();
+    closeFontSizeMenu();
     closeColorMenu();
     closeAlignMenu();
     closeLineHeightMenu();
@@ -3645,6 +3969,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       return;
     }
     closeHeadingMenu();
+    closeFontSizeMenu();
     closeColorMenu();
     closeAlignMenu();
     closeLineHeightMenu();
@@ -4604,6 +4929,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       opts.onOutlineChange(extractHeadings());
     }
     syncHeadingTriggerUI();
+    syncFontSizeTriggerUI();
     syncAlignTriggerUI();
     syncLineHeightTriggerUI();
     syncActiveMarksUI();
@@ -4624,6 +4950,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     splitPreviewWrap.classList.toggle('hidden', mode !== 'split');
     bubbleMenu.classList.add('hidden');
     closeHeadingMenu();
+    closeFontSizeMenu();
     closeColorMenu();
     closeAlignMenu();
     closeLineHeightMenu();
@@ -4652,6 +4979,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     }
     syncModeButtonsUI();
     syncHeadingTriggerUI();
+    syncFontSizeTriggerUI();
     syncAlignTriggerUI();
     syncLineHeightTriggerUI();
     syncActiveMarksUI();
@@ -4683,6 +5011,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     destroyed = true;
     clearTimeout(splitPreviewTimer);
     closeHeadingMenu();
+    closeFontSizeMenu();
     closeColorMenu();
     closeAlignMenu();
     closeLineHeightMenu();
@@ -4706,6 +5035,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     setValue(opts.value);
   } else {
     syncHeadingTriggerUI();
+    syncFontSizeTriggerUI();
     syncAlignTriggerUI();
     syncLineHeightTriggerUI();
     syncActiveMarksUI();
@@ -4737,6 +5067,7 @@ export const CunzaiMarkdownEditor = {
   create: createMarkdownEditor,
   compressImageForUpload,
   HEADING_OPTIONS,
+  FONT_SIZE_OPTIONS,
   ALIGN_OPTIONS,
   LINE_HEIGHT_OPTIONS,
   IMAGE_SIZE_PRESETS,

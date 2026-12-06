@@ -198,3 +198,12 @@ test('阅读端安全渲染增强图片（尺寸/旋转/对齐/样式/超链接�
   styledImg.click();
   assert.ok(dom.window.document.querySelector('.md-lightbox'), '未设超链接的图片点击应正常打开灯箱');
 });
+
+test('阅读端渲染正文字号类（cme-fs-*）且严格保持零内联 style', async () => {
+  const dom = createDom();
+  const el = dom.window.document.getElementById('content');
+  await renderMarkdownSafe(el, '普通 <span class="cme-fs-20">**二十号加粗**</span> 结尾', { renderMathML });
+  assert.ok(!/\bstyle\s*=/i.test(el.innerHTML), '字号渲染不应含内联 style');
+  const sp = el.querySelector('span.cme-fs-20');
+  assert.ok(sp && sp.innerHTML.includes('<strong>二十号加粗</strong>'));
+});
