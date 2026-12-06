@@ -1057,8 +1057,18 @@ test('图片独立浮动工具栏（旋转/裁剪/尺寸/超链接/对齐/样式
   imgBar.querySelector('[data-se-img-act="rotate"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
   assert.ok(ed.getValue().includes('cme-img-rot-90'), `旋转后应输出 cme-img-rot-90，实际: ${ed.getValue()}`);
   assert.ok(imgBar.querySelector('[data-se-img-act="rotate"]').classList.contains('is-active'));
+  assert.equal(imgBar.classList.contains('hidden'), false, '点击旋转后图片独立工具栏必须保持显示');
+  assert.equal(bubble.classList.contains('hidden'), true, '点击旋转后绝不能误切换为文字划词工具栏');
   assert.equal(imgFrame.classList.contains('is-rotated-quarter'), true, '旋转 90° 后图片框应启用防溢出缩放模式');
   assert.equal(imgEl.style.transform, 'rotate(90deg) scale(0.5)', '800x400 横图旋转 90° 后应自动缩放 0.5 倍以贴合图片框范围');
+
+  // 2.5 模拟浏览器在聚焦态下将图片选区折算为 TextSelection(imgPos, imgPos+1)：仍应保持图片工具栏而非文字浮框
+  ed._tiptap.view.focus();
+  ed._tiptap.commands.setTextSelection({ from: 1, to: 2 });
+  assert.equal(imgBar.classList.contains('hidden'), false, '单图片 TextSelection 仍应识别为图片选中并保持图片工具栏');
+  assert.equal(bubble.classList.contains('hidden'), true, '单图片 TextSelection 绝不能弹出文字划词浮框');
+  assert.equal(imgNodeEl.classList.contains('is-selected'), true, '单图片 TextSelection 仍应保持图片选中高亮');
+  ed._tiptap.commands.setNodeSelection(1);
 
   // 3. 图片尺寸调整：先选 50%，再输入自定义像素 420px
   imgBar.querySelector('[data-se-img-trigger="size"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));

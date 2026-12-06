@@ -270,7 +270,7 @@ export function compressImageForUpload(file) {
 }
 
 function buildCustomExtensions(vendor, ctxOpts) {
-  const { Node, Mark, Extension, Highlight, Image: TiptapImage, Plugin, PluginKey, mergeAttributes } = vendor;
+  const { Node, Mark, Extension, Highlight, Image: TiptapImage, Plugin, PluginKey, NodeSelection, mergeAttributes } = vendor;
   const { openPrompt, renderMathML, contentClassName, calloutLabels, onResolveVideoPoster, pendingTypingColors, pendingInlineFormats, pendingColorMetaKey, isSuppressingChange, isComposingNow } = ctxOpts;
 
   const TextColorMark = Mark.create({
@@ -1433,9 +1433,11 @@ function buildCustomExtensions(vendor, ctxOpts) {
               if (typeof pos === 'number') {
                 ctx.editor.chain().command((c) => {
                   c.tr.setNodeMarkup(pos, undefined, Object.assign({}, ctx.node.attrs, { width: String(lastW) }));
+                  if (NodeSelection) {
+                    try { c.tr.setSelection(NodeSelection.create(c.tr.doc, pos)); } catch {}
+                  }
                   return true;
                 }).run();
-                ctx.editor.commands.setNodeSelection(pos);
               }
             }
           }
@@ -3427,7 +3429,12 @@ export function createMarkdownEditor(hostEl, options = {}) {
     hideImageControls();
 
     const sel = tiptap.state.selection;
-    if (sel.empty || !tiptap.isFocused) {
+    if (sel.empty || sel.node || !tiptap.isFocused) {
+      bubbleMenu.classList.add('hidden');
+      return;
+    }
+    const selectedText = tiptap.state.doc.textBetween(sel.from, sel.to, '', '');
+    if (!selectedText) {
       bubbleMenu.classList.add('hidden');
       return;
     }
@@ -3448,16 +3455,35 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
   function findSelectedImageContext() {
     if (mode !== 'wysiwyg' || destroyed) return null;
-    const sel = tiptap.state.selection;
-    if (sel && sel.node && sel.node.type && sel.node.type.name === 'image') {
-      let domEl = null;
-      try {
-        const nodeDom = tiptap.view.nodeDOM(sel.from);
-        if (nodeDom && nodeDom.nodeType === 1) domEl = nodeDom;
-      } catch {}
-      return { pos: sel.from, node: sel.node, domEl };
+    const { selection, doc } = tiptap.state;
+    if (!selection) return null;
+    let imgPos = -1;
+    let imgNode = null;
+    if (selection.node && selection.node.type && selection.node.type.name === 'image') {
+      imgPos = selection.from;
+      imgNode = selection.node;
+    } else if (!selection.empty && selection.to - selection.from === 1) {
+      const candidate = doc.nodeAt(selection.from);
+      if (candidate && candidate.type && candidate.type.name === 'image') {
+        imgPos = selection.from;
+        imgNode = candidate;
+      }
     }
-    return null;
+    if (imgPos < 0 || !imgNode) return null;
+    let domEl = null;
+    try {
+      const nodeDom = tiptap.view.nodeDOM(imgPos);
+      if (nodeDom && nodeDom.nodeType === 1) domEl = nodeDom;
+    } catch {}
+    return { pos: imgPos, node: imgNode, domEl };
+  }
+
+  function syncSelectedImageHighlight(activeDomEl) {
+    const all = wysiwygMount.querySelectorAll('[data-se-img-node].is-selected');
+    Array.prototype.forEach.call(all, (el) => {
+      if (el !== activeDomEl) el.classList.remove('is-selected');
+    });
+    if (activeDomEl) activeDomEl.classList.add('is-selected');
   }
 
   function closeImageSubMenus() {
@@ -3474,6 +3500,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   function hideImageControls() {
     closeImageSubMenus();
     imageBar.classList.add('hidden');
+    syncSelectedImageHighlight(null);
   }
 
   function updateSelectedImageAttrs(patch, targetPos) {
@@ -3484,11 +3511,13 @@ export function createMarkdownEditor(hostEl, options = {}) {
     const nextAttrs = Object.assign({}, ctx.node.attrs, patch);
     tiptap.chain().command((c) => {
       c.tr.setNodeMarkup(ctx.pos, undefined, nextAttrs);
+      if (TiptapVendor.NodeSelection) {
+        try {
+          c.tr.setSelection(TiptapVendor.NodeSelection.create(c.tr.doc, ctx.pos));
+        } catch {}
+      }
       return true;
     }).run();
-    try {
-      tiptap.commands.setNodeSelection(ctx.pos);
-    } catch {}
     updateContextualBars();
     return true;
   }
@@ -3560,6 +3589,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       hideImageControls();
       return;
     }
+    syncSelectedImageHighlight(imgCtx.domEl || null);
     imageBar.classList.remove('hidden');
     syncImageBarStates(imgCtx);
 
@@ -3928,6 +3958,10 @@ export function createMarkdownEditor(hostEl, options = {}) {
     e.preventDefault();
     e.stopPropagation();
     runImageAction(actBtn.getAttribute('data-se-img-act'));
+  });
+
+  imageBar.addEventListener('click', (e) => {
+    e.stopPropagation();
   });
 
   imgSizeMenu.addEventListener('mousedown', (e) => {
