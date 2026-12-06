@@ -1070,18 +1070,25 @@ test('图片独立浮动工具栏（旋转/裁剪/尺寸/超链接/对齐/样式
   assert.equal(imgNodeEl.classList.contains('is-selected'), true, '单图片 TextSelection 仍应保持图片选中高亮');
   ed._tiptap.commands.setNodeSelection(1);
 
-  // 3. 图片尺寸调整：先选 50%，再输入自定义像素 420px
+  // 3. 图片尺寸调整：先选 50%，再通过 0%~100% 横向滑块拖动到 65%
   imgBar.querySelector('[data-se-img-trigger="size"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
   assert.equal(sizeMenu.classList.contains('hidden'), false);
+  const sizeSlider = sizeMenu.querySelector('[data-se-img-slider]');
+  assert.ok(sizeSlider && sizeSlider.type === 'range', '尺寸浮层应包含横向拖拉滑块');
+  assert.equal(sizeSlider.min, '0');
+  assert.equal(sizeSlider.max, '100');
+  assert.equal(sizeMenu.querySelector('.se-img-size-input'), null, '尺寸浮层不应再显示像素输入框');
   sizeMenu.querySelector('[data-se-img-size="50%"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
   assert.ok(ed.getValue().includes('cme-img-w-50'), `选 50% 后应输出 cme-img-w-50，实际: ${ed.getValue()}`);
   assert.equal(imgBar.querySelector('.se-img-size-label').textContent, '50%');
 
   imgBar.querySelector('[data-se-img-trigger="size"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-  sizeMenu.querySelector('.se-img-size-input').value = '420';
-  sizeMenu.querySelector('[data-se-img-size-apply]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-  assert.ok(ed.getValue().includes('width="420"'), `自定义宽度后应输出 width="420"，实际: ${ed.getValue()}`);
-  assert.equal(imgBar.querySelector('.se-img-size-label').textContent, '420px');
+  sizeSlider.value = '65';
+  sizeSlider.dispatchEvent(new window.Event('input', { bubbles: true }));
+  assert.ok(ed.getValue().includes('cme-img-w-65'), `滑块拖到 65% 后应输出 cme-img-w-65，实际: ${ed.getValue()}`);
+  assert.equal(imgBar.querySelector('.se-img-size-label').textContent, '65%');
+  assert.equal(sizeMenu.querySelector('[data-se-img-size-val]').textContent, '65%');
+  assert.equal(imgFrame.classList.contains('cme-img-w-65'), true, '图片框应实时挂上 cme-img-w-65 类');
 
   // 4. 图片对齐方式：左对齐
   imgBar.querySelector('[data-se-img-trigger="align"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));

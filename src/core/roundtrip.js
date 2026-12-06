@@ -44,15 +44,23 @@ function parseStyledBlockLine(text) {
   };
 }
 
-var IMG_WIDTH_PCT_SET = { '25%': '25', '50%': '50', '75%': '75', '100%': '100' };
 var IMG_STYLE_SET = { border: 'border', shadow: 'shadow', card: 'card', rounded: 'rounded' };
 var IMG_ALIGN_SET = { left: 'left', center: 'center', right: 'right' };
+
+function parseImgWidthPct(val) {
+  if (val == null) return null;
+  var m = String(val).trim().match(/^(\d{1,3})%$/);
+  if (!m) return null;
+  var n = parseInt(m[1], 10);
+  return (n >= 1 && n <= 100) ? String(n) : null;
+}
 
 function normalizeImgWidth(val) {
   if (val == null) return null;
   var s = String(val).trim();
   if (!s) return null;
-  if (IMG_WIDTH_PCT_SET[s]) return s;
+  var pct = parseImgWidthPct(s);
+  if (pct) return pct + '%';
   var pm = s.match(/^(\d{2,4})(?:px)?$/i);
   if (pm) {
     var n = parseInt(pm[1], 10);
@@ -118,7 +126,7 @@ function parseHtmlImgTag(tagStr, outerHref) {
   var title = getAttr('title');
   var cls = getAttr('class') || '';
   var widthAttr = getAttr('width');
-  var wPctM = cls.match(/\bcme-img-w-(25|50|75|100)\b/i);
+  var wPctM = cls.match(/\bcme-img-w-(100|[1-9]\d?)\b/i);
   var width = wPctM ? (wPctM[1] + '%') : normalizeImgWidth(widthAttr);
   var rotM = cls.match(/\bcme-img-rot-(90|180|270)\b/i);
   var rotate = rotM ? normalizeImgRotate(rotM[1]) : normalizeImgRotate(getAttr('data-cme-img-rot'));
@@ -154,16 +162,17 @@ function serializeImageNode(n) {
     return href ? ('[' + mdImg + '](' + href + ')') : mdImg;
   }
 
+  var widthPct = parseImgWidthPct(width);
   var classes = [];
   if (align) classes.push('cme-img-align-' + align);
   if (rotate) classes.push('cme-img-rot-' + rotate);
   if (imgStyle) classes.push('cme-img-style-' + imgStyle);
-  if (width && IMG_WIDTH_PCT_SET[width]) classes.push('cme-img-w-' + IMG_WIDTH_PCT_SET[width]);
+  if (widthPct) classes.push('cme-img-w-' + widthPct);
 
   var htmlAttrs = ['src="' + escapeHtmlAttr(src) + '"'];
   htmlAttrs.push('alt="' + escapeHtmlAttr(alt) + '"');
   if (title) htmlAttrs.push('title="' + escapeHtmlAttr(title) + '"');
-  if (width && !IMG_WIDTH_PCT_SET[width]) htmlAttrs.push('width="' + escapeHtmlAttr(width) + '"');
+  if (width && !widthPct) htmlAttrs.push('width="' + escapeHtmlAttr(width) + '"');
   if (classes.length) htmlAttrs.push('class="' + classes.join(' ') + '"');
   var imgTag = '<img ' + htmlAttrs.join(' ') + '>';
   if (href) {

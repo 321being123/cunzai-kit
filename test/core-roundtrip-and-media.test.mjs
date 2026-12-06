@@ -199,7 +199,7 @@ test('图片增强属性（尺寸/旋转/对齐/样式/超链接）三态往返�
     '',
     '<img src="https://cdn.example.com/b.webp" alt="卡片图" width="420" class="cme-img-align-left cme-img-rot-90 cme-img-style-card">',
     '',
-    '<a href="https://example.com/full" target="_blank" rel="noopener noreferrer"><img src="https://cdn.example.com/c.webp" alt="阴影图" class="cme-img-align-right cme-img-style-shadow cme-img-w-50"></a>',
+    '<a href="https://example.com/full" target="_blank" rel="noopener noreferrer"><img src="https://cdn.example.com/c.webp" alt="阴影图" class="cme-img-align-right cme-img-style-shadow cme-img-w-65"></a>',
   ].join('\n');
 
   const doc = markdownToTiptapDoc(md);
@@ -214,7 +214,7 @@ test('图片增强属性（尺寸/旋转/对齐/样式/超链接）三态往返�
   assert.equal(img2.attrs.rotate, 90);
   assert.equal(img2.attrs.imgStyle, 'card');
   assert.equal(img3.attrs.href, 'https://example.com/full');
-  assert.equal(img3.attrs.width, '50%');
+  assert.equal(img3.attrs.width, '65%');
   assert.equal(img3.attrs.align, 'right');
   assert.equal(img3.attrs.imgStyle, 'shadow');
 

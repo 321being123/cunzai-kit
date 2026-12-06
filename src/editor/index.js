@@ -144,15 +144,23 @@ export const IMAGE_STYLE_OPTIONS = [
   { value: 'rounded', label: '大圆角' },
 ];
 
-const IMG_WIDTH_PCT_TOKENS = { '25%': '25', '50%': '50', '75%': '75', '100%': '100' };
 const IMG_STYLE_TOKENS = { border: 'border', shadow: 'shadow', card: 'card', rounded: 'rounded' };
 const IMG_ALIGN_TOKENS = { left: 'left', center: 'center', right: 'right' };
+
+function parseImgWidthPctVal(val) {
+  if (val == null) return null;
+  const m = String(val).trim().match(/^(\d{1,3})%$/);
+  if (!m) return null;
+  const n = parseInt(m[1], 10);
+  return (n >= 1 && n <= 100) ? String(n) : null;
+}
 
 function normalizeImgWidthVal(val) {
   if (val == null) return null;
   const s = String(val).trim();
   if (!s || s === 'auto') return null;
-  if (IMG_WIDTH_PCT_TOKENS[s]) return s;
+  const pct = parseImgWidthPctVal(s);
+  if (pct) return pct + '%';
   const m = s.match(/^(\d{2,4})(?:px)?$/i);
   if (m) {
     const n = parseInt(m[1], 10);
@@ -1226,14 +1234,15 @@ function buildCustomExtensions(vendor, ctxOpts) {
           default: null,
           parseHTML(element) {
             const cls = element.getAttribute('class') || '';
-            const pctM = cls.match(/\bcme-img-w-(25|50|75|100)\b/i);
+            const pctM = cls.match(/\bcme-img-w-(100|[1-9]\d?)\b/i);
             if (pctM) return pctM[1] + '%';
             return normalizeImgWidthVal(element.getAttribute('width'));
           },
           renderHTML(attrs) {
             const w = normalizeImgWidthVal(attrs && attrs.width);
             if (!w) return {};
-            if (IMG_WIDTH_PCT_TOKENS[w]) return { class: 'cme-img-w-' + IMG_WIDTH_PCT_TOKENS[w] };
+            const pct = parseImgWidthPctVal(w);
+            if (pct) return { class: 'cme-img-w-' + pct };
             return { width: w };
           },
         },
@@ -1365,9 +1374,11 @@ function buildCustomExtensions(vendor, ctxOpts) {
           syncRotateFit(rot);
 
           const w = normalizeImgWidthVal(a.width);
-          frame.classList.remove('cme-img-w-25', 'cme-img-w-50', 'cme-img-w-75', 'cme-img-w-100');
-          if (w && IMG_WIDTH_PCT_TOKENS[w]) {
-            frame.classList.add('cme-img-w-' + IMG_WIDTH_PCT_TOKENS[w]);
+          const pct = parseImgWidthPctVal(w);
+          const frameClasses = Array.prototype.filter.call(frame.classList, (c) => !/^cme-img-w-\d+$/.test(c));
+          if (pct) frameClasses.push('cme-img-w-' + pct);
+          frame.className = frameClasses.join(' ');
+          if (pct) {
             frame.style.width = '';
             img.removeAttribute('width');
           } else if (w) {
@@ -1412,7 +1423,8 @@ function buildCustomExtensions(vendor, ctxOpts) {
           const startW = Math.round(frameRect.width || img.naturalWidth || parseInt(ctx.node.attrs.width, 10) || 320);
           let lastW = startW;
 
-          frame.classList.remove('cme-img-w-25', 'cme-img-w-50', 'cme-img-w-75', 'cme-img-w-100');
+          const frameClasses = Array.prototype.filter.call(frame.classList, (c) => !/^cme-img-w-\d+$/.test(c));
+          frame.className = frameClasses.join(' ');
           sizeBadge.textContent = lastW + 'px';
           sizeBadge.classList.remove('hidden');
 
@@ -1772,9 +1784,10 @@ export function createMarkdownEditor(hostEl, options = {}) {
         '<button type="button" class="se-img-size-chip" data-se-img-size="' + pct + '">' + pct + '</button>'
       )).join('') +
     '</div>' +
-    '<div class="se-img-size-custom">' +
-      '<input type="number" class="se-img-size-input" min="24" max="2400" placeholder="宽度 px">' +
-      '<button type="button" class="se-img-size-apply" data-se-img-size-apply="1">应用</button>' +
+    '<div class="se-img-size-slider-row">' +
+      '<span class="se-img-size-bound">0%</span>' +
+      '<input type="range" class="se-img-size-slider" data-se-img-slider="1" min="0" max="100" step="1" value="100" aria-label="拖拽调整图片宽度百分比">' +
+      '<span class="se-img-size-val" data-se-img-size-val="1">100%</span>' +
     '</div>';
 
   const imgAlignMenu = document.createElement('div');
@@ -3547,8 +3560,9 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
     const sizeLabel = imageBar.querySelector('.se-img-size-label');
     const sizeTrigger = imageBar.querySelector('[data-se-img-trigger="size"]');
+    const widthPct = parseImgWidthPctVal(width);
     if (sizeLabel) {
-      sizeLabel.textContent = width ? (IMG_WIDTH_PCT_TOKENS[width] ? width : (width + 'px')) : '尺寸';
+      sizeLabel.textContent = width ? (widthPct ? (widthPct + '%') : (width + 'px')) : '尺寸';
     }
     if (sizeTrigger) sizeTrigger.classList.toggle('is-active', !!width);
 
@@ -3556,9 +3570,20 @@ export function createMarkdownEditor(hostEl, options = {}) {
       const active = chip.getAttribute('data-se-img-size') === width;
       chip.classList.toggle('is-active', active);
     });
-    const sizeInput = imgSizeMenu.querySelector('.se-img-size-input');
-    if (sizeInput && document.activeElement !== sizeInput) {
-      sizeInput.value = (width && !IMG_WIDTH_PCT_TOKENS[width]) ? width : '';
+    const sizeSlider = imgSizeMenu.querySelector('[data-se-img-slider]');
+    const sizeValEl = imgSizeMenu.querySelector('[data-se-img-size-val]');
+    let sliderPct = 100;
+    if (widthPct) {
+      sliderPct = parseInt(widthPct, 10);
+    } else if (width) {
+      const containerW = (wysiwygMount && wysiwygMount.getBoundingClientRect().width) || 680;
+      sliderPct = Math.max(1, Math.min(100, Math.round((parseInt(width, 10) / Math.max(100, containerW)) * 100)));
+    }
+    if (sizeSlider && document.activeElement !== sizeSlider) {
+      sizeSlider.value = String(sliderPct);
+    }
+    if (sizeValEl) {
+      sizeValEl.textContent = (sizeSlider && document.activeElement === sizeSlider ? sizeSlider.value : sliderPct) + '%';
     }
 
     const alignIconEl = imageBar.querySelector('.se-img-align-icon');
@@ -3639,7 +3664,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     try {
       const hostRect = hostEl.getBoundingClientRect();
       const btnRect = triggerEl ? triggerEl.getBoundingClientRect() : imageBar.getBoundingClientRect();
-      const menuW = kind === 'size' ? 224 : (kind === 'align' ? 124 : 132);
+      const menuW = kind === 'size' ? 244 : (kind === 'align' ? 124 : 132);
       const maxX = hostRect.width > menuW + 16 ? hostRect.width - menuW - 8 : 8;
       const rawX = btnRect.width ? (btnRect.left - hostRect.left) : 12;
       const rawY = btnRect.height ? (btnRect.bottom - hostRect.top + 6) : 82;
@@ -3974,27 +3999,24 @@ export function createMarkdownEditor(hostEl, options = {}) {
       updateSelectedImageAttrs({ width: val === 'auto' ? null : normalizeImgWidthVal(val) });
       return;
     }
-    const applyBtn = e.target.closest('[data-se-img-size-apply]');
-    if (applyBtn) {
-      e.preventDefault();
+    // 滑块区域仅阻止冒泡避免关闭浮层，保留原生 range 拖拽能力
+    if (e.target.closest('[data-se-img-slider]')) {
       e.stopPropagation();
-      const input = imgSizeMenu.querySelector('.se-img-size-input');
-      const norm = normalizeImgWidthVal(input ? input.value : '');
-      closeImageSubMenus();
-      updateSelectedImageAttrs({ width: norm });
     }
   });
 
-  const imgSizeInputEl = imgSizeMenu.querySelector('.se-img-size-input');
-  if (imgSizeInputEl) {
-    imgSizeInputEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const norm = normalizeImgWidthVal(imgSizeInputEl.value);
-        closeImageSubMenus();
-        updateSelectedImageAttrs({ width: norm });
-      }
-    });
+  const imgSizeSliderEl = imgSizeMenu.querySelector('[data-se-img-slider]');
+  if (imgSizeSliderEl) {
+    const applySliderValue = () => {
+      const raw = parseInt(imgSizeSliderEl.value, 10);
+      const displayPct = Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 100;
+      const effectivePct = Math.max(1, displayPct);
+      const valEl = imgSizeMenu.querySelector('[data-se-img-size-val]');
+      if (valEl) valEl.textContent = displayPct + '%';
+      updateSelectedImageAttrs({ width: effectivePct + '%' });
+    };
+    imgSizeSliderEl.addEventListener('input', applySliderValue);
+    imgSizeSliderEl.addEventListener('change', applySliderValue);
   }
 
   imgAlignMenu.addEventListener('mousedown', (e) => {
