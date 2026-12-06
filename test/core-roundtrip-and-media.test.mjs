@@ -160,3 +160,35 @@ test('GFM 表格列对齐（左/中/右）往返保真', () => {
   cloned.content[0].attrs.cleanHash = null;
   assert.equal(tiptapDocToMarkdown(cloned, md, true).trim(), md);
 });
+
+test('段落与标题行高（cme-lh-*）及与对齐方式组合往返保真，默认行高归一纯 Markdown', () => {
+  const md = [
+    '<h2 class="cme-align-center cme-lh-2">居中两倍行高标题</h2>',
+    '',
+    '<p class="cme-lh-1-5">1.5倍行高 **加粗** 段落</p>',
+    '',
+    '<p class="cme-align-right cme-lh-1-75">右对齐1.75行高</p>',
+  ].join('\n');
+  const doc = markdownToTiptapDoc(md);
+  assert.equal(doc.content[0].type, 'heading');
+  assert.equal(doc.content[0].attrs.textAlign, 'center');
+  assert.equal(doc.content[0].attrs.lineHeight, '2');
+  assert.equal(doc.content[1].type, 'paragraph');
+  assert.equal(doc.content[1].attrs.lineHeight, '1.5');
+  assert.equal(doc.content[2].attrs.textAlign, 'right');
+  assert.equal(doc.content[2].attrs.lineHeight, '1.75');
+  assert.equal(tiptapDocToMarkdown(doc, md, false), md);
+
+  const cloned = JSON.parse(JSON.stringify(doc));
+  cloned.content.forEach((n) => { n.attrs.cleanHash = null; });
+  const out = tiptapDocToMarkdown(cloned, md, true).trim();
+  assert.equal(out, md);
+
+  // 清除行高与对齐后归一为纯 Markdown
+  cloned.content[0].attrs.textAlign = null;
+  cloned.content[0].attrs.lineHeight = null;
+  cloned.content[1].attrs.lineHeight = null;
+  const normalized = tiptapDocToMarkdown(cloned, md, true).trim();
+  assert.ok(normalized.startsWith('## 居中两倍行高标题'));
+  assert.ok(normalized.includes('\n\n1.5倍行高 **加粗** 段落\n\n'));
+});

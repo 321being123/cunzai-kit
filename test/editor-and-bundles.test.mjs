@@ -929,3 +929,75 @@ test('工具栏分割线按钮支持双模插入、往返保真、选中样式�
   ed1.destroy();
   ed2.destroy();
 });
+
+test('工具栏行高下拉选择器支持双模调整、与对齐方式组合叠加、恢复默认纯 Markdown 及按需隐藏', () => {
+  const dom = new JSDOM('<!DOCTYPE html><html><body><div id="host1"></div><div id="host2"></div></body></html>', {
+    runScripts: 'outside-only',
+    url: 'https://line-height.example.com/',
+  });
+  const { window } = dom;
+  window.requestAnimationFrame = () => 0;
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/reader.iife.min.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/editor.iife.min.js'), 'utf8'));
+
+  const host1 = window.document.getElementById('host1');
+  const ed1 = window.CunzaiMarkdownEditor.create(host1, { value: '行高测试段落' });
+  const lhTrigger = host1.querySelector('[data-se-lh-trigger]');
+  const lhMenu = host1.querySelector('.se-lh-menu');
+  const alignTrigger = host1.querySelector('[data-se-align-trigger]');
+  const alignMenu = host1.querySelector('.se-align-menu');
+  assert.ok(lhTrigger && lhMenu, '应渲染行高下拉按钮与面板');
+  assert.equal(lhMenu.querySelectorAll('[data-se-lh-val]').length, 8, '应包含 默认 与 1/1.15/1.5/1.75/2/2.5/3 共 8 档行高');
+  assert.ok(!/\bstyle\s*=/i.test(lhMenu.innerHTML), '行高菜单不应包含内联 style');
+
+  // 1. WYSIWYG 设置 1.5 倍行高，再叠加居中对齐，再还原默认行高与左对齐
+  lhTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(lhMenu.classList.contains('hidden'), false);
+  lhMenu.querySelector('[data-se-lh-val="1.5"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(lhMenu.classList.contains('hidden'), true);
+  assert.equal(ed1.getValue().trim(), '<p class="cme-lh-1-5">行高测试段落</p>');
+  assert.ok(host1.querySelector('p.cme-lh-1-5'));
+  assert.equal(lhTrigger.classList.contains('is-active'), true);
+
+  alignTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  alignMenu.querySelector('[data-se-align-val="center"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(ed1.getValue().trim(), '<p class="cme-align-center cme-lh-1-5">行高测试段落</p>');
+
+  lhTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  lhMenu.querySelector('[data-se-lh-val="default"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(ed1.getValue().trim(), '<p class="cme-align-center">行高测试段落</p>');
+  assert.equal(lhTrigger.classList.contains('is-active'), false);
+
+  alignTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  alignMenu.querySelector('[data-se-align-val="left"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(ed1.getValue().trim(), '行高测试段落');
+
+  // 2. 源码模式：给标题加 2 倍行高再叠加右对齐，之后还原默认行高与左对齐
+  ed1.setMode('source');
+  const ta = host1.querySelector('.se-source-textarea');
+  ta.value = '## 章节标题';
+  ta.selectionStart = ta.selectionEnd = 3;
+  lhTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  lhMenu.querySelector('[data-se-lh-val="2"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(ed1.getValue(), '<h2 class="cme-lh-2">章节标题</h2>');
+
+  alignTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  alignMenu.querySelector('[data-se-align-val="right"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(ed1.getValue(), '<h2 class="cme-align-right cme-lh-2">章节标题</h2>');
+
+  lhTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  lhMenu.querySelector('[data-se-lh-val="default"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(ed1.getValue(), '<h2 class="cme-align-right">章节标题</h2>');
+
+  alignTrigger.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  alignMenu.querySelector('[data-se-align-val="left"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(ed1.getValue(), '## 章节标题');
+
+  // 3. hideActions: ['lineHeight'] 可按需隐藏行高按钮
+  const host2 = window.document.getElementById('host2');
+  const ed2 = window.CunzaiMarkdownEditor.create(host2, { toolbar: { hideActions: ['lineHeight'] } });
+  assert.equal(host2.querySelector('[data-se-lh-trigger]'), null);
+
+  ed1.destroy();
+  ed2.destroy();
+});

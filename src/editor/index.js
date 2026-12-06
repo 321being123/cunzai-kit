@@ -46,6 +46,7 @@ export const SE_ICONS = {
   alignCenter: svgIcon('<line x1="3" x2="21" y1="6" y2="6"/><line x1="6" x2="18" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/>'),
   alignRight: svgIcon('<line x1="3" x2="21" y1="6" y2="6"/><line x1="9" x2="21" y1="12" y2="12"/><line x1="6" x2="21" y1="18" y2="18"/>'),
   alignJustify: svgIcon('<line x1="3" x2="21" y1="6" y2="6"/><line x1="3" x2="21" y1="12" y2="12"/><line x1="3" x2="21" y1="18" y2="18"/>'),
+  lineHeight: svgIcon('<path d="M6 5v14"/><path d="m3.5 7.5 2.5-2.5 2.5 2.5"/><path d="m3.5 16.5 2.5 2.5 2.5-2.5"/><line x1="12" x2="21" y1="6" y2="6"/><line x1="12" x2="21" y1="12" y2="12"/><line x1="12" x2="21" y1="18" y2="18"/>'),
   ordered: svgIcon('<line x1="10" x2="21" y1="6" y2="6"/><line x1="10" x2="21" y1="12" y2="12"/><line x1="10" x2="21" y1="18" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>'),
   task: svgIcon('<rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>'),
   quote: svgIcon('<path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/><path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"/>'),
@@ -95,6 +96,38 @@ export const ALIGN_OPTIONS = [
   { value: 'right', icon: 'alignRight', label: '右对齐' },
   { value: 'justify', icon: 'alignJustify', label: '两端对齐' },
 ];
+
+export const LINE_HEIGHT_OPTIONS = [
+  { value: 'default', label: '默认' },
+  { value: '1', label: '1' },
+  { value: '1.15', label: '1.15' },
+  { value: '1.5', label: '1.5' },
+  { value: '1.75', label: '1.75' },
+  { value: '2', label: '2' },
+  { value: '2.5', label: '2.5' },
+  { value: '3', label: '3' },
+];
+
+const LINE_HEIGHT_VALUE_MAP = {
+  '1': '1',
+  '1-15': '1.15', '1.15': '1.15',
+  '1-5': '1.5', '1.5': '1.5',
+  '1-75': '1.75', '1.75': '1.75',
+  '2': '2',
+  '2-5': '2.5', '2.5': '2.5',
+  '3': '3',
+};
+
+function normalizeLineHeightValue(val) {
+  if (val == null) return null;
+  const key = String(val).trim();
+  return LINE_HEIGHT_VALUE_MAP[key] || null;
+}
+
+function lineHeightValueToClass(val) {
+  const norm = normalizeLineHeightValue(val);
+  return norm ? ('cme-lh-' + norm.replace('.', '-')) : '';
+}
 
 export const DEFAULT_EDITOR_LABELS = {
   placeholder: '开始写作… 输入 / 唤出指令菜单，支持直接粘贴图片与 B站视频链接',
@@ -346,6 +379,52 @@ function buildCustomExtensions(vendor, ctxOpts) {
             tr.setNodeMarkup(tablePos, undefined, Object.assign({}, tableNode.attrs, { cleanHash: null }));
           }
           return true;
+        },
+      };
+    },
+  });
+
+  const LineHeightExtension = Extension.create({
+    name: 'cmeLineHeight',
+    addGlobalAttributes() {
+      return [{
+        types: ['paragraph', 'heading'],
+        attributes: {
+          lineHeight: {
+            default: null,
+            parseHTML(element) {
+              const attr = element.getAttribute('data-cme-lh');
+              if (attr) return normalizeLineHeightValue(attr);
+              const cls = (element.getAttribute('class') || '').match(/\bcme-lh-(1-15|1-5|1-75|2-5|1|2|3)\b/i);
+              return cls ? normalizeLineHeightValue(cls[1]) : null;
+            },
+            renderHTML(attrs) {
+              const norm = normalizeLineHeightValue(attrs && attrs.lineHeight);
+              if (!norm) return {};
+              return { class: lineHeightValueToClass(norm), 'data-cme-lh': norm };
+            },
+          },
+        },
+      }];
+    },
+    addCommands() {
+      return {
+        setLineHeight: (value) => ({ tr, state, dispatch }) => {
+          const val = (value === 'default' || !value) ? null : normalizeLineHeightValue(value);
+          const { from, to } = state.selection;
+          let changed = false;
+          state.doc.nodesBetween(from, to, (node, pos) => {
+            if (node.type.name === 'paragraph' || node.type.name === 'heading') {
+              const cur = normalizeLineHeightValue(node.attrs && node.attrs.lineHeight);
+              if (cur !== val) {
+                if (dispatch) {
+                  tr.setNodeMarkup(pos, undefined, Object.assign({}, node.attrs, { lineHeight: val, cleanHash: null }));
+                }
+                changed = true;
+              }
+            }
+          });
+          return changed || true;
         },
       };
     },
@@ -1089,6 +1168,7 @@ function buildCustomExtensions(vendor, ctxOpts) {
     TextColorMark,
     CmeHighlightMark,
     TextAlignExtension,
+    LineHeightExtension,
     PendingColorTypingExtension,
     RawAnchorExtension,
     MathInlineNode,
@@ -1210,12 +1290,20 @@ export function createMarkdownEditor(hostEl, options = {}) {
   const showTextColor = !hiddenActions.has('textColor');
   const showHighlight = !hiddenActions.has('highlight');
   const showAlign = !hiddenActions.has('align');
+  const showLineHeight = !hiddenActions.has('lineHeight');
   const showHr = !hiddenActions.has('hr');
 
   const alignBtnHtml = showAlign
     ? '<button type="button" class="se-tb-btn se-align-trigger" data-se-align-trigger="1" title="对齐方式" aria-label="对齐方式" aria-haspopup="menu" aria-expanded="false">' +
         '<span class="se-align-trigger-icon" aria-hidden="true">' + SE_ICONS.alignLeft + '</span>' +
         '<span class="se-align-trigger-caret" aria-hidden="true">' + SE_ICONS.chevronDown + '</span>' +
+      '</button>'
+    : '';
+
+  const lineHeightBtnHtml = showLineHeight
+    ? '<button type="button" class="se-tb-btn se-lh-trigger" data-se-lh-trigger="1" title="行高" aria-label="行高" aria-haspopup="menu" aria-expanded="false">' +
+        '<span class="se-lh-trigger-icon" aria-hidden="true">' + SE_ICONS.lineHeight + '</span>' +
+        '<span class="se-lh-trigger-caret" aria-hidden="true">' + SE_ICONS.chevronDown + '</span>' +
       '</button>'
     : '';
 
@@ -1266,6 +1354,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     '</div>' +
     '<div class="se-tb-group">' +
       alignBtnHtml +
+      lineHeightBtnHtml +
       iconBtn('bullet', 'bullet', '无序列表') +
       iconBtn('ordered', 'ordered', '有序列表') +
       iconBtn('task', 'task', '待办清单') +
@@ -1401,6 +1490,18 @@ export function createMarkdownEditor(hostEl, options = {}) {
     '</button>'
   )).join('');
 
+  const lhTrigger = toolbar.querySelector('[data-se-lh-trigger]');
+  const lhMenu = document.createElement('div');
+  lhMenu.className = 'se-lh-menu hidden';
+  lhMenu.setAttribute('role', 'menu');
+  lhMenu.setAttribute('aria-label', '选择行高');
+  lhMenu.innerHTML = LINE_HEIGHT_OPTIONS.map((opt) => (
+    '<button type="button" class="se-lh-option' + (opt.value === 'default' ? ' is-active' : '') + '" role="menuitemradio" aria-checked="' + (opt.value === 'default' ? 'true' : 'false') + '" data-se-lh-val="' + opt.value + '">' +
+      '<span class="se-lh-check" aria-hidden="true">' + SE_ICONS.check + '</span>' +
+      '<span class="se-lh-label">' + escapeHtml(opt.label) + '</span>' +
+    '</button>'
+  )).join('');
+
   const moreTrigger = toolbar.querySelector('[data-se-more-trigger]');
   const moreMenu = document.createElement('div');
   moreMenu.className = 'se-more-menu hidden';
@@ -1454,6 +1555,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   hostEl.appendChild(headingMenu);
   hostEl.appendChild(colorMenu);
   hostEl.appendChild(alignMenu);
+  hostEl.appendChild(lhMenu);
   if (hasMoreItems) hostEl.appendChild(moreMenu);
   hostEl.appendChild(bubbleMenu);
   hostEl.appendChild(slashMenu);
@@ -1511,6 +1613,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       markDirtyAndNotify();
       syncHeadingTriggerUI();
       syncAlignTriggerUI();
+      syncLineHeightTriggerUI();
       syncColorIndicatorsUI();
       syncActiveMarksUI();
       updateContextualBars();
@@ -1520,6 +1623,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       if (destroyed) return;
       syncHeadingTriggerUI();
       syncAlignTriggerUI();
+      syncLineHeightTriggerUI();
       syncColorIndicatorsUI();
       syncActiveMarksUI();
       updateContextualBars();
@@ -1728,6 +1832,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     markDirtyAndNotify();
     syncHeadingTriggerUI();
     syncAlignTriggerUI();
+    syncLineHeightTriggerUI();
     syncActiveMarksUI();
     scheduleSplitPreview();
   });
@@ -1737,6 +1842,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       if (destroyed || mode === 'wysiwyg') return;
       syncHeadingTriggerUI();
       syncAlignTriggerUI();
+      syncLineHeightTriggerUI();
       syncActiveMarksUI();
     });
   });
@@ -1915,7 +2021,9 @@ export function createMarkdownEditor(hostEl, options = {}) {
     const lineEndIdx = val.indexOf('\n', pos);
     const line = val.slice(lineStart, lineEndIdx === -1 ? val.length : lineEndIdx);
     const m = line.match(/^\s{0,3}(#{1,6})(?:\s|$)/);
-    return m ? m[1].length : 0;
+    if (m) return m[1].length;
+    const htmlHeadingM = line.match(/^\s{0,3}<h([1-6])\s+[^>]*\bcme-(?:align|lh)-/i);
+    return htmlHeadingM ? parseInt(htmlHeadingM[1], 10) : 0;
   }
 
   function syncHeadingTriggerUI() {
@@ -1960,6 +2068,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   function openHeadingMenu() {
     closeColorMenu();
     closeAlignMenu();
+    closeLineHeightMenu();
     closeMoreMenu();
     syncHeadingTriggerUI();
     headingMenuOpen = true;
@@ -2038,6 +2147,9 @@ export function createMarkdownEditor(hostEl, options = {}) {
     if (alignMenuOpen && !alignMenu.contains(target) && !(alignTrigger && alignTrigger.contains(target))) {
       closeAlignMenu();
     }
+    if (lhMenuOpen && !lhMenu.contains(target) && !(lhTrigger && lhTrigger.contains(target))) {
+      closeLineHeightMenu();
+    }
     if (moreMenuOpen && !moreMenu.contains(target) && !(moreTrigger && moreTrigger.contains(target))) {
       closeMoreMenu();
     }
@@ -2056,6 +2168,10 @@ export function createMarkdownEditor(hostEl, options = {}) {
       if (alignMenuOpen) {
         e.preventDefault();
         closeAlignMenu();
+      }
+      if (lhMenuOpen) {
+        e.preventDefault();
+        closeLineHeightMenu();
       }
       if (moreMenuOpen) {
         e.preventDefault();
@@ -2150,6 +2266,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     closeHeadingMenu();
     closeColorMenu();
     closeAlignMenu();
+    closeLineHeightMenu();
     syncModeButtonsUI();
     moreMenuOpen = true;
     moreMenu.classList.remove('hidden');
@@ -2251,6 +2368,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   function openAlignMenu() {
     closeHeadingMenu();
     closeColorMenu();
+    closeLineHeightMenu();
     closeMoreMenu();
     syncAlignTriggerUI();
     alignMenuOpen = true;
@@ -2265,6 +2383,43 @@ export function createMarkdownEditor(hostEl, options = {}) {
   function toggleAlignMenu() {
     if (alignMenuOpen) closeAlignMenu();
     else openAlignMenu();
+  }
+
+  function parseSourceStyledLine(currentLine) {
+    let tag = 'p';
+    let inner = currentLine;
+    let align = null;
+    let lineHeight = null;
+    const styledM = currentLine.match(/^\s{0,3}<(p|h[1-6])\s+([^>]+)>([\s\S]*?)<\/\1>\s*$/i);
+    if (styledM) {
+      const attrStr = styledM[2];
+      const alM = attrStr.match(/\bcme-align-(left|center|right|justify)\b/i);
+      const lhM = attrStr.match(/\bcme-lh-(1-15|1-5|1-75|2-5|1|2|3)\b/i);
+      if (alM || lhM) {
+        tag = styledM[1].toLowerCase();
+        inner = styledM[3];
+        if (alM && alM[1].toLowerCase() !== 'left') align = alM[1].toLowerCase();
+        if (lhM) lineHeight = normalizeLineHeightValue(lhM[1]);
+        return { tag, inner, align, lineHeight };
+      }
+    }
+    const headingM = currentLine.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
+    if (headingM) {
+      tag = 'h' + headingM[1].length;
+      inner = headingM[2];
+    }
+    return { tag, inner, align, lineHeight };
+  }
+
+  function formatSourceStyledLine(tag, inner, align, lineHeight) {
+    const classes = [];
+    if (align === 'center' || align === 'right' || align === 'justify') classes.push('cme-align-' + align);
+    const lhCls = lineHeightValueToClass(lineHeight);
+    if (lhCls) classes.push(lhCls);
+    if (!classes.length) {
+      return tag[0] === 'h' ? '#'.repeat(parseInt(tag.slice(1), 10) || 1) + ' ' + inner : inner;
+    }
+    return '<' + tag + ' class="' + classes.join(' ') + '">' + inner + '</' + tag + '>';
   }
 
   function applyTextAlign(alignment) {
@@ -2284,26 +2439,8 @@ export function createMarkdownEditor(hostEl, options = {}) {
     const lineEnd = lineEndIdx === -1 ? src.length : lineEndIdx;
     const currentLine = src.slice(lineStart, lineEnd);
 
-    let tag = 'p';
-    let inner = currentLine;
-    const alignedM = currentLine.match(/^\s{0,3}<(p|h[1-6])\s+[^>]*\bcme-align-(?:left|center|right|justify)\b[^>]*>([\s\S]*?)<\/\1>\s*$/i);
-    if (alignedM) {
-      tag = alignedM[1].toLowerCase();
-      inner = alignedM[2];
-    } else {
-      const headingM = currentLine.match(/^\s{0,3}(#{1,6})\s+(.*)$/);
-      if (headingM) {
-        tag = 'h' + headingM[1].length;
-        inner = headingM[2];
-      }
-    }
-
-    let nextLine;
-    if (val === 'left') {
-      nextLine = tag[0] === 'h' ? '#'.repeat(parseInt(tag.slice(1), 10) || 1) + ' ' + inner : inner;
-    } else {
-      nextLine = '<' + tag + ' class="cme-align-' + val + '">' + inner + '</' + tag + '>';
-    }
+    const parsed = parseSourceStyledLine(currentLine);
+    const nextLine = formatSourceStyledLine(parsed.tag, parsed.inner, val === 'left' ? null : val, parsed.lineHeight);
 
     sourceTextarea.value = src.slice(0, lineStart) + nextLine + src.slice(lineEnd);
     sourceTextarea.selectionStart = lineStart;
@@ -2311,6 +2448,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     sourceTextarea.focus();
     markDirtyAndNotify();
     syncAlignTriggerUI();
+    syncLineHeightTriggerUI();
     scheduleSplitPreview();
   }
 
@@ -2328,6 +2466,132 @@ export function createMarkdownEditor(hostEl, options = {}) {
     const nextAlign = optBtn.getAttribute('data-se-align-val');
     closeAlignMenu();
     applyTextAlign(nextAlign);
+  });
+
+  // ---------- 行高下拉浮层 ----------
+  let lhMenuOpen = false;
+
+  function getCurrentLineHeight() {
+    if (mode === 'wysiwyg') {
+      const hAttrs = tiptap.getAttributes('heading');
+      const pAttrs = tiptap.getAttributes('paragraph');
+      const raw = (hAttrs && hAttrs.lineHeight) || (pAttrs && pAttrs.lineHeight) || null;
+      return normalizeLineHeightValue(raw) || 'default';
+    }
+    const val = sourceTextarea.value || '';
+    const pos = Math.max(0, Math.min(sourceTextarea.selectionStart || 0, val.length));
+    const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
+    const lineEndIdx = val.indexOf('\n', pos);
+    const line = val.slice(lineStart, lineEndIdx === -1 ? val.length : lineEndIdx);
+    const parsed = parseSourceStyledLine(line);
+    return parsed.lineHeight || 'default';
+  }
+
+  function syncLineHeightTriggerUI() {
+    const cur = getCurrentLineHeight();
+    if (lhTrigger) {
+      lhTrigger.classList.toggle('is-active', cur !== 'default');
+      lhTrigger.setAttribute('title', cur === 'default' ? '行高（默认）' : ('行高（' + cur + '）'));
+    }
+    const items = lhMenu.querySelectorAll('[data-se-lh-val]');
+    Array.prototype.forEach.call(items, (btn) => {
+      const active = btn.getAttribute('data-se-lh-val') === cur;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function positionLineHeightMenu() {
+    if (!lhTrigger) return;
+    try {
+      const hostRect = hostEl.getBoundingClientRect();
+      const btnRect = lhTrigger.getBoundingClientRect();
+      const menuWidth = 112;
+      const maxX = hostRect.width > menuWidth + 16 ? hostRect.width - menuWidth - 8 : 8;
+      const rawX = btnRect.width ? (btnRect.left - hostRect.left) : 8;
+      const rawY = btnRect.height ? (btnRect.bottom - hostRect.top + 6) : 42;
+      const x = Math.max(8, Math.min(maxX, rawX));
+      const y = Math.max(36, rawY);
+      lhMenu.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)';
+    } catch {
+      lhMenu.style.transform = 'translate3d(8px,42px,0)';
+    }
+  }
+
+  function closeLineHeightMenu() {
+    if (!lhMenuOpen) return;
+    lhMenuOpen = false;
+    lhMenu.classList.add('hidden');
+    if (lhTrigger) {
+      lhTrigger.classList.remove('is-open');
+      lhTrigger.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function openLineHeightMenu() {
+    closeHeadingMenu();
+    closeColorMenu();
+    closeAlignMenu();
+    closeMoreMenu();
+    syncLineHeightTriggerUI();
+    lhMenuOpen = true;
+    lhMenu.classList.remove('hidden');
+    if (lhTrigger) {
+      lhTrigger.classList.add('is-open');
+      lhTrigger.setAttribute('aria-expanded', 'true');
+    }
+    positionLineHeightMenu();
+  }
+
+  function toggleLineHeightMenu() {
+    if (lhMenuOpen) closeLineHeightMenu();
+    else openLineHeightMenu();
+  }
+
+  function applyLineHeight(lhVal) {
+    const norm = (lhVal === 'default' || !lhVal) ? null : normalizeLineHeightValue(lhVal);
+    if (mode === 'wysiwyg') {
+      if (tiptap.view && !tiptap.view.hasFocus()) tiptap.view.focus();
+      tiptap.chain().setLineHeight(norm).run();
+      syncLineHeightTriggerUI();
+      return;
+    }
+
+    const src = sourceTextarea.value || '';
+    const selStart = Math.max(0, Math.min(sourceTextarea.selectionStart || 0, src.length));
+    const selEnd = Math.max(selStart, Math.min(sourceTextarea.selectionEnd || selStart, src.length));
+    const lineStart = src.lastIndexOf('\n', selStart - 1) + 1;
+    const lineEndIdx = src.indexOf('\n', selEnd);
+    const lineEnd = lineEndIdx === -1 ? src.length : lineEndIdx;
+    const currentLine = src.slice(lineStart, lineEnd);
+
+    const parsed = parseSourceStyledLine(currentLine);
+    const nextLine = formatSourceStyledLine(parsed.tag, parsed.inner, parsed.align, norm);
+
+    sourceTextarea.value = src.slice(0, lineStart) + nextLine + src.slice(lineEnd);
+    sourceTextarea.selectionStart = lineStart;
+    sourceTextarea.selectionEnd = lineStart + nextLine.length;
+    sourceTextarea.focus();
+    markDirtyAndNotify();
+    syncLineHeightTriggerUI();
+    syncAlignTriggerUI();
+    scheduleSplitPreview();
+  }
+
+  if (lhTrigger) {
+    lhTrigger.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      toggleLineHeightMenu();
+    });
+  }
+
+  lhMenu.addEventListener('mousedown', (e) => {
+    const optBtn = e.target.closest('[data-se-lh-val]');
+    if (!optBtn) return;
+    e.preventDefault();
+    const nextLh = optBtn.getAttribute('data-se-lh-val');
+    closeLineHeightMenu();
+    applyLineHeight(nextLh);
   });
 
   // ---------- 字体颜色与高亮底色选择器 ----------
@@ -2493,6 +2757,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   function openColorMenu(kind, anchorEl) {
     closeHeadingMenu();
     closeAlignMenu();
+    closeLineHeightMenu();
     closeMoreMenu();
     const targetSplit = anchorEl || toolbar.querySelector('[data-se-color-split="' + kind + '"]');
     if (colorMenuKind && (colorMenuKind !== kind || colorMenuAnchor !== targetSplit)) closeColorMenu();
@@ -2637,6 +2902,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     closeHeadingMenu();
     closeColorMenu();
     closeAlignMenu();
+    closeLineHeightMenu();
     closeMoreMenu();
   });
 
@@ -3335,6 +3601,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     }
     syncHeadingTriggerUI();
     syncAlignTriggerUI();
+    syncLineHeightTriggerUI();
     syncActiveMarksUI();
   }
 
@@ -3355,6 +3622,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     closeHeadingMenu();
     closeColorMenu();
     closeAlignMenu();
+    closeLineHeightMenu();
     closeMoreMenu();
     closeSlashMenu();
     hideTableControls();
@@ -3380,6 +3648,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     syncModeButtonsUI();
     syncHeadingTriggerUI();
     syncAlignTriggerUI();
+    syncLineHeightTriggerUI();
     syncActiveMarksUI();
     if (typeof opts.onModeChange === 'function') opts.onModeChange(mode);
     if (typeof opts.onOutlineChange === 'function') opts.onOutlineChange(extractHeadings());
@@ -3411,6 +3680,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     closeHeadingMenu();
     closeColorMenu();
     closeAlignMenu();
+    closeLineHeightMenu();
     closeMoreMenu();
     hideTableControls();
     document.removeEventListener('mousedown', handleDocMouseDown);
@@ -3431,6 +3701,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
   } else {
     syncHeadingTriggerUI();
     syncAlignTriggerUI();
+    syncLineHeightTriggerUI();
     syncActiveMarksUI();
   }
 
@@ -3461,6 +3732,7 @@ export const CunzaiMarkdownEditor = {
   compressImageForUpload,
   HEADING_OPTIONS,
   ALIGN_OPTIONS,
+  LINE_HEIGHT_OPTIONS,
   SLASH_COMMANDS,
   DEFAULT_EDITOR_LABELS,
   SE_ICONS,

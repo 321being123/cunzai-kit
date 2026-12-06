@@ -54,6 +54,13 @@
 .cme-content .cme-align-center { text-align: center; }
 .cme-content .cme-align-right { text-align: right; }
 .cme-content .cme-align-justify { text-align: justify; }
+.cme-content .cme-lh-1 { line-height: 1; }
+.cme-content .cme-lh-1-15 { line-height: 1.15; }
+.cme-content .cme-lh-1-5 { line-height: 1.5; }
+.cme-content .cme-lh-1-75 { line-height: 1.75; }
+.cme-content .cme-lh-2 { line-height: 2; }
+.cme-content .cme-lh-2-5 { line-height: 2.5; }
+.cme-content .cme-lh-3 { line-height: 3; }
 .cme-content ul,
 .cme-content ol { padding-inline-start: 2em; margin: 0 0 1.1em; }
 .cme-content img {

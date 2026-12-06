@@ -161,3 +161,15 @@ test('阅读端渲染对齐段落/标题且内部 Markdown 加粗与公式正常
   assert.ok(p.innerHTML.includes('<math'), '居中段落内行内公式应正常渲染');
   assert.ok(el.querySelector('h2.cme-align-right'), '应渲染右对齐标题');
 });
+
+test('阅读端渲染行高类（cme-lh-*）及与对齐方式组合且零内联 style', async () => {
+  const dom = createDom();
+  const el = dom.window.document.getElementById('content');
+  const md = '<p class="cme-lh-1-5">行高 **加粗** 文本</p>\n\n<h2 class="cme-align-center cme-lh-2">居中两倍行高标题</h2>';
+  await renderMarkdownSafe(el, md, { renderMathML });
+  assert.ok(!/\bstyle\s*=/i.test(el.innerHTML), '行高渲染不应产生内联 style');
+  const p = el.querySelector('p.cme-lh-1-5');
+  assert.ok(p && p.innerHTML.includes('<strong>加粗</strong>'));
+  const h2 = el.querySelector('h2.cme-align-center.cme-lh-2');
+  assert.ok(h2 && h2.textContent.includes('居中两倍行高标题'));
+});

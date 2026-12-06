@@ -4,7 +4,45 @@ import { normalizeColorId } from './colors.js';
 
 var CALLOUT_TYPES = { TIP: 'tip', NOTE: 'note', WARNING: 'warning', CAUTION: 'caution', IMPORTANT: 'important' };
 var RAW_HTML_BLOCK_START_RE = /^\s{0,3}<(table|details|summary|div|section|article|aside|figure|figcaption|iframe|style|script|pre|dl|form|fieldset|svg|math)\b/i;
-var ALIGN_BLOCK_RE = /^\s{0,3}<(p|h[1-6])\s+[^>]*\bcme-align-(left|center|right|justify)\b[^>]*>([\s\S]*?)<\/\1>\s*$/i;
+var STYLED_BLOCK_TAG_RE = /^\s{0,3}<(p|h[1-6])\s+([^>]+)>([\s\S]*?)<\/\1>\s*$/i;
+var LINE_HEIGHT_TOKEN_MAP = {
+  '1': '1',
+  '1-15': '1.15', '1.15': '1.15',
+  '1-5': '1.5', '1.5': '1.5',
+  '1-75': '1.75', '1.75': '1.75',
+  '2': '2',
+  '2-5': '2.5', '2.5': '2.5',
+  '3': '3',
+};
+
+function normalizeLineHeight(val) {
+  if (val == null) return null;
+  var key = String(val).trim();
+  return LINE_HEIGHT_TOKEN_MAP[key] || null;
+}
+
+function lineHeightToClass(val) {
+  var norm = normalizeLineHeight(val);
+  return norm ? ('cme-lh-' + norm.replace('.', '-')) : '';
+}
+
+function parseStyledBlockLine(text) {
+  var m = String(text || '').match(STYLED_BLOCK_TAG_RE);
+  if (!m) return null;
+  var attrStr = m[2];
+  var alignM = attrStr.match(/\bcme-align-(left|center|right|justify)\b/i);
+  var lhM = attrStr.match(/\bcme-lh-(1-15|1-5|1-75|2-5|1|2|3)\b/i);
+  if (!alignM && !lhM) return null;
+  var align = alignM ? alignM[1].toLowerCase() : null;
+  if (align === 'left') align = null;
+  var lineHeight = lhM ? normalizeLineHeight(lhM[1]) : null;
+  return {
+    tag: m[1].toLowerCase(),
+    textAlign: align,
+    lineHeight: lineHeight,
+    inner: m[3],
+  };
+}
 
 // ---------- 稳定轻量内容指纹（FNV-1a 64-bit 双 32 位拼接，零依赖、跨 Node/浏览器一致） ----------
 function fnv1aHash(str) {
@@ -179,7 +217,7 @@ function isHtmlBlockStart(text) {
 }
 
 function isAlignedBlockLine(text) {
-  return ALIGN_BLOCK_RE.test(text);
+  return !!parseStyledBlockLine(text);
 }
 
 function tokenizeTopLevelBlocks(md) {
@@ -638,16 +676,17 @@ function blockToTiptapNode(blk) {
   if (blk.kind === 'empty') {
     node = { type: 'paragraph', content: [] };
   } else if (blk.kind === 'aligned_block') {
-    var am = body.match(ALIGN_BLOCK_RE);
-    var tag = am ? am[1].toLowerCase() : 'p';
-    var alignVal = am ? am[2].toLowerCase() : 'left';
-    var innerMd = am ? am[3] : body;
-    var alignAttrs = (alignVal && alignVal !== 'left') ? { textAlign: alignVal } : {};
+    var sb = parseStyledBlockLine(body);
+    var tag = sb ? sb.tag : 'p';
+    var innerMd = sb ? sb.inner : body;
+    var blockAttrs = {};
+    if (sb && sb.textAlign) blockAttrs.textAlign = sb.textAlign;
+    if (sb && sb.lineHeight) blockAttrs.lineHeight = sb.lineHeight;
     if (tag[0] === 'h') {
       var alv = Math.min(Math.max(parseInt(tag.slice(1), 10) || 1, 1), 6);
-      node = { type: 'heading', attrs: Object.assign({ level: alv }, alignAttrs), content: parseInlineToTiptap(innerMd) };
+      node = { type: 'heading', attrs: Object.assign({ level: alv }, blockAttrs), content: parseInlineToTiptap(innerMd) };
     } else {
-      node = { type: 'paragraph', attrs: alignAttrs, content: parseInlineToTiptap(innerMd) };
+      node = { type: 'paragraph', attrs: blockAttrs, content: parseInlineToTiptap(innerMd) };
     }
   } else if (blk.kind === 'heading') {
     var hm = body.match(/^\s{0,3}(#{1,6})(?:\s+(.*?))?\s*$/);
@@ -870,8 +909,12 @@ function serializeBlockNode(node) {
     case 'paragraph': {
       var pText = serializeInlineNodes(node.content || []);
       var pAlign = node.attrs && node.attrs.textAlign;
-      if (pAlign === 'center' || pAlign === 'right' || pAlign === 'justify') {
-        return '<p class="cme-align-' + pAlign + '">' + pText + '</p>';
+      var pLhCls = lineHeightToClass(node.attrs && node.attrs.lineHeight);
+      var pClasses = [];
+      if (pAlign === 'center' || pAlign === 'right' || pAlign === 'justify') pClasses.push('cme-align-' + pAlign);
+      if (pLhCls) pClasses.push(pLhCls);
+      if (pClasses.length) {
+        return '<p class="' + pClasses.join(' ') + '">' + pText + '</p>';
       }
       return pText;
     }
@@ -879,8 +922,12 @@ function serializeBlockNode(node) {
       var lv = Math.min(Math.max(Number((node.attrs && node.attrs.level) || 1), 1), 6);
       var hText = serializeInlineNodes(node.content || []);
       var hAlign = node.attrs && node.attrs.textAlign;
-      if (hAlign === 'center' || hAlign === 'right' || hAlign === 'justify') {
-        return '<h' + lv + ' class="cme-align-' + hAlign + '">' + hText + '</h' + lv + '>';
+      var hLhCls = lineHeightToClass(node.attrs && node.attrs.lineHeight);
+      var hClasses = [];
+      if (hAlign === 'center' || hAlign === 'right' || hAlign === 'justify') hClasses.push('cme-align-' + hAlign);
+      if (hLhCls) hClasses.push(hLhCls);
+      if (hClasses.length) {
+        return '<h' + lv + ' class="' + hClasses.join(' ') + '">' + hText + '</h' + lv + '>';
       }
       return '#'.repeat(lv) + ' ' + hText;
     }

@@ -478,6 +478,85 @@
   color: var(--cme-active-color, var(--cme-primary));
 }
 
+/* 行高下拉触发按钮与下拉面板 */
+.se-lh-trigger {
+  gap: 2px;
+  padding: 0 4px;
+  border-radius: 6px;
+}
+.se-lh-trigger:hover,
+.se-lh-trigger.is-open {
+  border-color: transparent;
+  background: #eef1f5;
+  color: var(--cme-text, #0f172a);
+}
+.se-lh-trigger-icon,
+.se-lh-trigger-caret {
+  display: inline-flex;
+  align-items: center;
+}
+.se-lh-trigger-caret {
+  color: #64748b;
+}
+.se-lh-trigger-caret .se-ico {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.15s ease;
+}
+.se-lh-trigger.is-open .se-lh-trigger-caret .se-ico {
+  transform: rotate(180deg);
+}
+.se-lh-menu {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 42;
+  width: 112px;
+  padding: 6px;
+  border: 1px solid var(--cme-border, #e2e8f0);
+  border-radius: 10px;
+  background: var(--cme-surface, #ffffff);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
+}
+.se-lh-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--cme-text, #1f2329);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.se-lh-option:hover {
+  background: #f2f3f5;
+}
+.se-lh-option.is-active {
+  background: var(--cme-active-bg, var(--cme-primary-soft));
+  color: var(--cme-active-color, var(--cme-primary));
+  font-weight: 600;
+}
+.se-lh-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  opacity: 0;
+}
+.se-lh-option.is-active .se-lh-check {
+  opacity: 1;
+}
+.se-lh-check .se-ico {
+  width: 14px;
+  height: 14px;
+}
+
 /* 右侧三点（更多操作）下拉菜单 */
 .se-more-trigger.is-open {
   border-color: var(--cme-active-border, var(--cme-primary-border));
@@ -660,6 +739,13 @@
   border-top: 2px solid var(--cme-primary, #2563eb);
   outline: none;
 }
+.se-prosemirror .cme-lh-1 { line-height: 1; }
+.se-prosemirror .cme-lh-1-15 { line-height: 1.15; }
+.se-prosemirror .cme-lh-1-5 { line-height: 1.5; }
+.se-prosemirror .cme-lh-1-75 { line-height: 1.75; }
+.se-prosemirror .cme-lh-2 { line-height: 2; }
+.se-prosemirror .cme-lh-2-5 { line-height: 2.5; }
+.se-prosemirror .cme-lh-3 { line-height: 3; }
 .se-prosemirror table {
   border-collapse: collapse;
   width: 100%;

@@ -369,15 +369,22 @@ function preprocessMarkdownExtensions(md, customRenderMathML) {
       continue;
     }
 
-    // 对齐段落/标题块 <p class="cme-align-...">...</p> / <hN class="cme-align-...">...</hN>
-    const alignM = line.match(/^\s{0,3}<(p|h[1-6])\s+[^>]*\bcme-align-(left|center|right|justify)\b[^>]*>([\s\S]*?)<\/\1>\s*$/i);
-    if (alignM) {
-      const tag = alignM[1].toLowerCase();
-      const align = alignM[2].toLowerCase();
-      const innerPre = processInlineExtensions(alignM[3], stash, customRenderMathML);
-      const innerHtml = String(marked.parseInline(innerPre, { async: false }));
-      outLines.push('\n' + stash('<' + tag + ' class="cme-align-' + align + '">' + innerHtml + '</' + tag + '>') + '\n');
-      continue;
+    // 对齐/行高段落或标题块 <p class="cme-align-... cme-lh-...">...</p> / <hN class="...">...</hN>
+    const styledBlockM = line.match(/^\s{0,3}<(p|h[1-6])\s+([^>]+)>([\s\S]*?)<\/\1>\s*$/i);
+    if (styledBlockM) {
+      const attrStr = styledBlockM[2];
+      const alignM = attrStr.match(/\bcme-align-(left|center|right|justify)\b/i);
+      const lhM = attrStr.match(/\bcme-lh-(1-15|1-5|1-75|2-5|1|2|3)\b/i);
+      if (alignM || lhM) {
+        const tag = styledBlockM[1].toLowerCase();
+        const clsList = [];
+        if (alignM) clsList.push('cme-align-' + alignM[1].toLowerCase());
+        if (lhM) clsList.push('cme-lh-' + lhM[1].toLowerCase());
+        const innerPre = processInlineExtensions(styledBlockM[3], stash, customRenderMathML);
+        const innerHtml = String(marked.parseInline(innerPre, { async: false }));
+        outLines.push('\n' + stash('<' + tag + ' class="' + clsList.join(' ') + '">' + innerHtml + '</' + tag + '>') + '\n');
+        continue;
+      }
     }
 
     // 视频指令 @[video](https://... "可选标题")
@@ -452,7 +459,7 @@ export function sanitizedMarkdown(md, opts = {}) {
       USE_PROFILES: { html: true, mathMl: true },
       FORBID_TAGS: ['iframe', 'script', 'object', 'embed', 'style', 'svg', 'form'],
       FORBID_ATTR: ['style', 'onerror', 'onload', 'onclick', 'onmouseover', 'srcdoc'],
-      ADD_ATTR: ['target', 'rel', 'referrerpolicy', 'loading', 'data-video-url', 'data-video-provider', 'data-video-title', 'data-video-play', 'data-cme-fg', 'data-cme-bg', 'data-cme-align', 'colspan', 'rowspan'],
+      ADD_ATTR: ['target', 'rel', 'referrerpolicy', 'loading', 'data-video-url', 'data-video-provider', 'data-video-title', 'data-video-play', 'data-cme-fg', 'data-cme-bg', 'data-cme-align', 'data-cme-lh', 'colspan', 'rowspan'],
     });
   }
   return '<pre>' + escapeHtml(text) + '</pre>';
