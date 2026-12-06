@@ -90,6 +90,13 @@ async function build() {
       external: ['react', 'react-dom'],
       outfile: path.join(DIST, 'esm/react.js'),
     }),
+    esbuild.build({
+      ...common,
+      entryPoints: [path.join(ROOT, 'src/react/reader.js')],
+      format: 'esm',
+      external: ['react', 'react-dom'],
+      outfile: path.join(DIST, 'esm/react-reader.js'),
+    }),
     // 2. CJS 核心产物（供 Node CommonJS 后端使用）
     esbuild.build({
       ...common,
@@ -166,6 +173,7 @@ async function build() {
     'esm/editor.js',
     'esm/katex.js',
     'esm/react.js',
+    'esm/react-reader.js',
     'LICENSE.txt',
   ];
   const files = {};

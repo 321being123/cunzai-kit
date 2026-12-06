@@ -1,7 +1,7 @@
 // React 18/19 薄封装组件（不绑定具体 UI 库，可通过 uiAdapter 接入 Ant Design / 自定义弹窗）
 import React, { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import { createMarkdownEditor } from '../editor/index.js';
-import { renderMarkdownSafe } from '../reader/index.js';
+import { MarkdownReader } from './reader.js';
 
 export const MarkdownEditor = forwardRef(function MarkdownEditor(props, ref) {
   const {
@@ -140,6 +140,7 @@ export const MarkdownEditor = forwardRef(function MarkdownEditor(props, ref) {
     insertMarkdownAtCursor: (md) => instanceRef.current && instanceRef.current.insertMarkdownAtCursor(md),
     extractHeadings: () => (instanceRef.current ? instanceRef.current.extractHeadings() : []),
     isDirty: () => (instanceRef.current ? instanceRef.current.isDirty() : false),
+    isComposing: () => (instanceRef.current ? instanceRef.current.isComposing() : false),
     markSavedAt: (seq) => instanceRef.current && instanceRef.current.markSavedAt(seq),
     focus: () => instanceRef.current && instanceRef.current.focus(),
     getInstance: () => instanceRef.current,
@@ -151,31 +152,5 @@ export const MarkdownEditor = forwardRef(function MarkdownEditor(props, ref) {
   });
 });
 
-export function MarkdownReader(props) {
-  const {
-    markdown = '',
-    className,
-    calloutLabels,
-    renderMathML,
-    onResolveVideoPoster,
-    onUpdate,
-  } = props;
-  const containerRef = useRef(null);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-    renderMarkdownSafe(containerRef.current, markdown || '', {
-      calloutLabels,
-      renderMathML,
-      onResolveVideoPoster,
-      onUpdate,
-    });
-  }, [markdown, calloutLabels, renderMathML, onResolveVideoPoster, onUpdate]);
-
-  return React.createElement('div', {
-    ref: containerRef,
-    className: className ? `cme-content ${className}` : 'cme-content',
-  });
-}
-
+export { MarkdownReader };
 export default MarkdownEditor;

@@ -10,6 +10,10 @@ import type {
   MarkdownEditorHandle,
   MarkdownReaderProps,
 } from '../types/react.js';
+import type {
+  MarkdownReader as StandaloneReactReaderType,
+  MarkdownReaderProps as StandaloneReaderProps,
+} from '../types/react-reader.js';
 
 const opts: MarkdownEditorOptions = {
   preset: 'full',
@@ -61,9 +65,10 @@ const readerProps: MarkdownReaderProps = {
 };
 
 type AssertHandle = MarkdownEditorHandle;
+type AssertComposing = ReturnType<MarkdownEditorHandle['isComposing']>;
 type AssertInstance = MarkdownEditorInstance;
 type AssertMedia = ParsedVideoMedia;
-type AssertReact = [typeof ReactEditorType, typeof ReactReaderType];
+type AssertReact = [typeof ReactEditorType, typeof ReactReaderType, typeof StandaloneReactReaderType, StandaloneReaderProps, AssertComposing];
 
 export type { AssertHandle, AssertInstance, AssertMedia, AssertReact };
 export { opts, reactProps, readerProps };

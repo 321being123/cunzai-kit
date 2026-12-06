@@ -1225,3 +1225,17 @@ test('正文字体字号选择器支持选区设置、空选区连续打字/IME�
   ed1.destroy();
   ed2.destroy();
 });
+
+test('v1.0.11 react-reader 独立轻阅读入口零 Tiptap 依赖且 MarkdownEditorHandle 暴露 isComposing', async () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(DIST, 'manifest.json'), 'utf8'));
+  assert.ok(manifest.files['esm/react-reader.js'], 'manifest 应收录 esm/react-reader.js');
+
+  const readerBundleText = fs.readFileSync(path.join(DIST, 'esm/react-reader.js'), 'utf8');
+  assert.ok(readerBundleText.includes('MarkdownReader'), 'esm/react-reader.js 应导出 MarkdownReader');
+  assert.ok(!readerBundleText.includes('createMarkdownEditor'), 'react-reader 不得打入编辑器工厂');
+  assert.ok(!readerBundleText.includes('ProseMirror'), 'react-reader 不得打入 ProseMirror');
+  assert.ok(!readerBundleText.includes('@tiptap'), 'react-reader 不得打入 Tiptap');
+
+  const reactBundleText = fs.readFileSync(path.join(DIST, 'esm/react.js'), 'utf8');
+  assert.ok(reactBundleText.includes('isComposing'), 'react.js 应在 MarkdownEditorHandle 暴露 isComposing');
+});

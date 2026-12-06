@@ -1,5 +1,7 @@
-import type { ForwardRefExoticComponent, ReactElement, RefAttributes } from 'react';
+import type { ForwardRefExoticComponent, RefAttributes } from 'react';
 import type { CalloutLabelMap, RenderMathMLFn, ResolveVideoPosterFn } from './reader.js';
+import type { MarkdownReaderProps } from './react-reader.js';
+import { MarkdownReader } from './react-reader.js';
 import type {
   EditorChangeMeta,
   EditorHeading,
@@ -20,6 +22,7 @@ export interface MarkdownEditorHandle {
   insertMarkdownAtCursor(md: string): void;
   extractHeadings(): EditorHeading[];
   isDirty(): boolean;
+  isComposing(): boolean;
   markSavedAt(seq?: number): void;
   focus(): void;
   getInstance(): MarkdownEditorInstance | null;
@@ -54,15 +57,7 @@ export interface MarkdownEditorProps {
   onNotify?: (message: string) => void;
 }
 
-export interface MarkdownReaderProps {
-  markdown: string;
-  className?: string;
-  calloutLabels?: CalloutLabelMap;
-  renderMathML?: RenderMathMLFn | null;
-  onResolveVideoPoster?: ResolveVideoPosterFn | null;
-  onUpdate?: (el: HTMLElement) => void;
-}
-
+export type { MarkdownReaderProps };
 export declare const MarkdownEditor: ForwardRefExoticComponent<MarkdownEditorProps & RefAttributes<MarkdownEditorHandle>>;
-export declare function MarkdownReader(props: MarkdownReaderProps): ReactElement;
+export { MarkdownReader };
 export default MarkdownEditor;

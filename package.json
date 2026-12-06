@@ -1,6 +1,6 @@
 {
   "name": "cunzaimarkdown",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "description": "Standalone zero-framework CSP-compliant dual-mode Markdown editor & safe reader (Tiptap Headless + lossless roundtrip + MathML KaTeX + sandboxed video embeds)",
   "license": "MIT",
   "type": "module",
@@ -38,6 +38,10 @@
     "./react": {
       "types": "./types/react.d.ts",
       "import": "./dist/esm/react.js"
+    },
+    "./react-reader": {
+      "types": "./types/react-reader.d.ts",
+      "import": "./dist/esm/react-reader.js"
     },
     "./editor.css": "./dist/css/editor.css",
     "./reader.css": "./dist/css/reader.css"
