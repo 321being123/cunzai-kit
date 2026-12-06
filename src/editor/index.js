@@ -78,6 +78,11 @@ export const SE_ICONS = {
   tblHeaderRow: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" x2="21" y1="10" y2="10"/><line x1="8" x2="16" y1="7" y2="7"/>'),
   tblMergeSplit: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 4v16"/><path d="M9 12h6"/>'),
   trash: svgIcon('<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
+  rotateCw: svgIcon('<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>'),
+  crop: svgIcon('<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>'),
+  imgResize: svgIcon('<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/>'),
+  imgStyle: svgIcon('<rect x="3" y="3" width="18" height="18" rx="3"/><rect x="7" y="7" width="10" height="10" rx="1.5"/>'),
+  reset: svgIcon('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>'),
 };
 
 export const HEADING_OPTIONS = [
@@ -127,6 +132,55 @@ function normalizeLineHeightValue(val) {
 function lineHeightValueToClass(val) {
   const norm = normalizeLineHeightValue(val);
   return norm ? ('cme-lh-' + norm.replace('.', '-')) : '';
+}
+
+export const IMAGE_SIZE_PRESETS = ['25%', '50%', '75%', '100%'];
+
+export const IMAGE_STYLE_OPTIONS = [
+  { value: 'none', label: '无样式' },
+  { value: 'border', label: '细边框' },
+  { value: 'shadow', label: '柔和阴影' },
+  { value: 'card', label: '边框卡片' },
+  { value: 'rounded', label: '大圆角' },
+];
+
+const IMG_WIDTH_PCT_TOKENS = { '25%': '25', '50%': '50', '75%': '75', '100%': '100' };
+const IMG_STYLE_TOKENS = { border: 'border', shadow: 'shadow', card: 'card', rounded: 'rounded' };
+const IMG_ALIGN_TOKENS = { left: 'left', center: 'center', right: 'right' };
+
+function normalizeImgWidthVal(val) {
+  if (val == null) return null;
+  const s = String(val).trim();
+  if (!s || s === 'auto') return null;
+  if (IMG_WIDTH_PCT_TOKENS[s]) return s;
+  const m = s.match(/^(\d{2,4})(?:px)?$/i);
+  if (m) {
+    const n = parseInt(m[1], 10);
+    if (n >= 24 && n <= 2400) return String(n);
+  }
+  return null;
+}
+
+function normalizeImgRotateVal(val) {
+  const n = parseInt(val, 10) || 0;
+  const norm = ((n % 360) + 360) % 360;
+  return (norm === 90 || norm === 180 || norm === 270) ? norm : 0;
+}
+
+function normalizeImgAlignVal(val) {
+  if (!val) return null;
+  return IMG_ALIGN_TOKENS[String(val).trim().toLowerCase()] || null;
+}
+
+function normalizeImgStyleVal(val) {
+  if (!val || val === 'none') return null;
+  return IMG_STYLE_TOKENS[String(val).trim().toLowerCase()] || null;
+}
+
+function normalizeImgHrefVal(val) {
+  if (!val) return null;
+  const s = String(val).trim();
+  return /^https?:\/\/\S+$/i.test(s) ? s : null;
 }
 
 export const DEFAULT_EDITOR_LABELS = {
@@ -216,7 +270,7 @@ export function compressImageForUpload(file) {
 }
 
 function buildCustomExtensions(vendor, ctxOpts) {
-  const { Node, Mark, Extension, Highlight, Plugin, PluginKey, mergeAttributes } = vendor;
+  const { Node, Mark, Extension, Highlight, Image: TiptapImage, Plugin, PluginKey, mergeAttributes } = vendor;
   const { openPrompt, renderMathML, contentClassName, calloutLabels, onResolveVideoPoster, pendingTypingColors, pendingInlineFormats, pendingColorMetaKey, isSuppressingChange, isComposingNow } = ctxOpts;
 
   const TextColorMark = Mark.create({
@@ -679,7 +733,7 @@ function buildCustomExtensions(vendor, ctxOpts) {
       return [{
         types: [
           'paragraph', 'heading', 'blockquote', 'codeBlock',
-          'bulletList', 'orderedList', 'taskList', 'table', 'horizontalRule',
+          'bulletList', 'orderedList', 'taskList', 'table', 'horizontalRule', 'image',
           'callout', 'mathBlock', 'videoEmbed', 'footnoteDef', 'rawMarkdownBlock',
         ],
         attributes: {
@@ -1164,6 +1218,235 @@ function buildCustomExtensions(vendor, ctxOpts) {
     },
   });
 
+  const CmeImageNode = TiptapImage.extend({
+    addAttributes() {
+      const parentAttrs = this.parent ? this.parent() : {};
+      return Object.assign({}, parentAttrs, {
+        width: {
+          default: null,
+          parseHTML(element) {
+            const cls = element.getAttribute('class') || '';
+            const pctM = cls.match(/\bcme-img-w-(25|50|75|100)\b/i);
+            if (pctM) return pctM[1] + '%';
+            return normalizeImgWidthVal(element.getAttribute('width'));
+          },
+          renderHTML(attrs) {
+            const w = normalizeImgWidthVal(attrs && attrs.width);
+            if (!w) return {};
+            if (IMG_WIDTH_PCT_TOKENS[w]) return { class: 'cme-img-w-' + IMG_WIDTH_PCT_TOKENS[w] };
+            return { width: w };
+          },
+        },
+        rotate: {
+          default: 0,
+          parseHTML(element) {
+            const cls = element.getAttribute('class') || '';
+            const m = cls.match(/\bcme-img-rot-(90|180|270)\b/i);
+            if (m) return normalizeImgRotateVal(m[1]);
+            return normalizeImgRotateVal(element.getAttribute('data-cme-img-rot'));
+          },
+          renderHTML(attrs) {
+            const rot = normalizeImgRotateVal(attrs && attrs.rotate);
+            return rot ? { class: 'cme-img-rot-' + rot, 'data-cme-img-rot': String(rot) } : {};
+          },
+        },
+        align: {
+          default: null,
+          parseHTML(element) {
+            const cls = element.getAttribute('class') || '';
+            const m = cls.match(/\bcme-img-align-(left|center|right)\b/i);
+            if (m) return normalizeImgAlignVal(m[1]);
+            return normalizeImgAlignVal(element.getAttribute('data-cme-img-align'));
+          },
+          renderHTML(attrs) {
+            const al = normalizeImgAlignVal(attrs && attrs.align);
+            return al ? { class: 'cme-img-align-' + al, 'data-cme-img-align': al } : {};
+          },
+        },
+        imgStyle: {
+          default: null,
+          parseHTML(element) {
+            const cls = element.getAttribute('class') || '';
+            const m = cls.match(/\bcme-img-style-(border|shadow|card|rounded)\b/i);
+            if (m) return normalizeImgStyleVal(m[1]);
+            return normalizeImgStyleVal(element.getAttribute('data-cme-img-style'));
+          },
+          renderHTML(attrs) {
+            const st = normalizeImgStyleVal(attrs && attrs.imgStyle);
+            return st ? { class: 'cme-img-style-' + st, 'data-cme-img-style': st } : {};
+          },
+        },
+        href: {
+          default: null,
+          parseHTML(element) {
+            const parentLink = element.parentElement && element.parentElement.tagName === 'A' ? element.parentElement.getAttribute('href') : null;
+            return normalizeImgHrefVal(parentLink || element.getAttribute('data-cme-img-href'));
+          },
+          renderHTML(attrs) {
+            const h = normalizeImgHrefVal(attrs && attrs.href);
+            return h ? { 'data-cme-img-href': h } : {};
+          },
+        },
+        originalSrc: { default: null, rendered: false },
+      });
+    },
+    addNodeView() {
+      return (ctx) => {
+        const dom = document.createElement('span');
+        dom.className = 'se-img-node';
+        dom.setAttribute('data-se-img-node', '1');
+
+        const frame = document.createElement('span');
+        frame.className = 'se-img-frame';
+
+        const img = document.createElement('img');
+        img.className = 'se-img-el';
+        img.setAttribute('draggable', 'false');
+
+        const linkBadge = document.createElement('span');
+        linkBadge.className = 'se-img-link-badge hidden';
+        linkBadge.innerHTML = SE_ICONS.link + '<span>链接</span>';
+
+        const sizeBadge = document.createElement('span');
+        sizeBadge.className = 'se-img-size-badge hidden';
+
+        const leftHandle = document.createElement('span');
+        leftHandle.className = 'se-img-handle is-left';
+        leftHandle.setAttribute('data-se-img-handle', 'left');
+        leftHandle.setAttribute('title', '拖拽调整图片宽度');
+
+        const rightHandle = document.createElement('span');
+        rightHandle.className = 'se-img-handle is-right';
+        rightHandle.setAttribute('data-se-img-handle', 'right');
+        rightHandle.setAttribute('title', '拖拽调整图片宽度');
+
+        frame.appendChild(img);
+        frame.appendChild(linkBadge);
+        frame.appendChild(sizeBadge);
+        frame.appendChild(leftHandle);
+        frame.appendChild(rightHandle);
+        dom.appendChild(frame);
+
+        function paint(attrs) {
+          const a = attrs || {};
+          img.src = a.src || '';
+          img.alt = a.alt || '';
+          if (a.title) img.title = a.title;
+          else img.removeAttribute('title');
+
+          const align = normalizeImgAlignVal(a.align) || 'center';
+          dom.classList.remove('is-align-left', 'is-align-center', 'is-align-right');
+          dom.classList.add('is-align-' + align);
+
+          const rot = normalizeImgRotateVal(a.rotate);
+          const style = normalizeImgStyleVal(a.imgStyle);
+          const imgClasses = ['se-img-el'];
+          if (rot) imgClasses.push('cme-img-rot-' + rot);
+          if (style) imgClasses.push('cme-img-style-' + style);
+          img.className = imgClasses.join(' ');
+
+          const w = normalizeImgWidthVal(a.width);
+          frame.classList.remove('cme-img-w-25', 'cme-img-w-50', 'cme-img-w-75', 'cme-img-w-100');
+          if (w && IMG_WIDTH_PCT_TOKENS[w]) {
+            frame.classList.add('cme-img-w-' + IMG_WIDTH_PCT_TOKENS[w]);
+            frame.style.width = '';
+            img.removeAttribute('width');
+          } else if (w) {
+            frame.style.width = w + 'px';
+            img.setAttribute('width', w);
+          } else {
+            frame.style.width = '';
+            img.removeAttribute('width');
+          }
+
+          const href = normalizeImgHrefVal(a.href);
+          linkBadge.classList.toggle('hidden', !href);
+          if (href) linkBadge.setAttribute('title', '图片超链接：' + href);
+          else linkBadge.removeAttribute('title');
+        }
+
+        paint(ctx.node.attrs);
+
+        dom.addEventListener('mousedown', (e) => {
+          if (e.target && e.target.closest && e.target.closest('[data-se-img-handle]')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (typeof ctx.getPos === 'function') {
+            const pos = ctx.getPos();
+            if (typeof pos === 'number') {
+              ctx.editor.commands.setNodeSelection(pos);
+            }
+          }
+        });
+
+        function startResize(side, startEv) {
+          startEv.preventDefault();
+          startEv.stopPropagation();
+          const startX = startEv.clientX || 0;
+          const frameRect = frame.getBoundingClientRect();
+          const hostRect = ctx.view && ctx.view.dom ? ctx.view.dom.getBoundingClientRect() : null;
+          const maxW = Math.max(200, Math.min(2400, hostRect && hostRect.width ? Math.round(hostRect.width - 24) : 1200));
+          const startW = Math.round(frameRect.width || img.naturalWidth || parseInt(ctx.node.attrs.width, 10) || 320);
+          let lastW = startW;
+
+          frame.classList.remove('cme-img-w-25', 'cme-img-w-50', 'cme-img-w-75', 'cme-img-w-100');
+          sizeBadge.textContent = lastW + 'px';
+          sizeBadge.classList.remove('hidden');
+
+          function onMove(ev) {
+            const dx = (ev.clientX || 0) - startX;
+            const delta = side === 'left' ? -dx : dx;
+            lastW = Math.max(60, Math.min(maxW, Math.round(startW + delta)));
+            frame.style.width = lastW + 'px';
+            sizeBadge.textContent = lastW + 'px';
+          }
+
+          function onUp() {
+            document.removeEventListener('mousemove', onMove);
+            document.removeEventListener('mouseup', onUp);
+            sizeBadge.classList.add('hidden');
+            if (typeof ctx.getPos === 'function') {
+              const pos = ctx.getPos();
+              if (typeof pos === 'number') {
+                ctx.editor.chain().command((c) => {
+                  c.tr.setNodeMarkup(pos, undefined, Object.assign({}, ctx.node.attrs, { width: String(lastW) }));
+                  return true;
+                }).run();
+                ctx.editor.commands.setNodeSelection(pos);
+              }
+            }
+          }
+
+          document.addEventListener('mousemove', onMove);
+          document.addEventListener('mouseup', onUp);
+        }
+
+        leftHandle.addEventListener('mousedown', (e) => startResize('left', e));
+        rightHandle.addEventListener('mousedown', (e) => startResize('right', e));
+
+        return {
+          dom,
+          selectNode() {
+            dom.classList.add('is-selected');
+          },
+          deselectNode() {
+            dom.classList.remove('is-selected');
+          },
+          stopEvent(ev) {
+            const t = ev && ev.target;
+            return !!(t && t.closest && t.closest('[data-se-img-handle]'));
+          },
+          update(updated) {
+            if (updated.type !== ctx.node.type) return false;
+            ctx.node = updated;
+            paint(updated.attrs);
+            return true;
+          },
+        };
+      };
+    },
+  }).configure({ allowBase64: true, inline: true });
+
   return [
     TextColorMark,
     CmeHighlightMark,
@@ -1171,6 +1454,7 @@ function buildCustomExtensions(vendor, ctxOpts) {
     LineHeightExtension,
     PendingColorTypingExtension,
     RawAnchorExtension,
+    CmeImageNode,
     MathInlineNode,
     MathBlockNode,
     FootnoteRefNode,
@@ -1419,6 +1703,80 @@ export function createMarkdownEditor(hostEl, options = {}) {
   tableAddRowBtn.setAttribute('aria-label', '在底部添加一行');
   tableAddRowBtn.innerHTML = SE_ICONS.plus;
 
+  function imgBarIconBtn(act, iconKey, label) {
+    return '<button type="button" class="se-tb-btn" data-se-img-act="' + act + '" title="' + escapeHtml(label) + '" aria-label="' + escapeHtml(label) + '">' + (SE_ICONS[iconKey] || '') + '</button>';
+  }
+
+  const imageBar = document.createElement('div');
+  imageBar.className = 'se-image-bar hidden';
+  imageBar.setAttribute('role', 'toolbar');
+  imageBar.setAttribute('aria-label', '图片独立工具栏');
+  imageBar.innerHTML =
+    '<div class="se-img-group">' +
+      imgBarIconBtn('rotate', 'rotateCw', '旋转 90°') +
+      imgBarIconBtn('crop', 'crop', '裁剪图片') +
+      '<button type="button" class="se-tb-btn se-img-bar-trigger" data-se-img-trigger="size" title="调整图片尺寸" aria-label="调整图片尺寸" aria-haspopup="dialog" aria-expanded="false">' +
+        SE_ICONS.imgResize +
+        '<span class="se-img-size-label">尺寸</span>' +
+        '<span class="se-img-caret" aria-hidden="true">' + SE_ICONS.chevronDown + '</span>' +
+      '</button>' +
+    '</div>' +
+    '<div class="se-img-group">' +
+      imgBarIconBtn('link', 'link', '图片超链接') +
+      '<button type="button" class="se-tb-btn se-img-bar-trigger" data-se-img-trigger="align" title="图片对齐方式" aria-label="图片对齐方式" aria-haspopup="menu" aria-expanded="false">' +
+        '<span class="se-img-align-icon" aria-hidden="true">' + SE_ICONS.alignCenter + '</span>' +
+        '<span class="se-img-caret" aria-hidden="true">' + SE_ICONS.chevronDown + '</span>' +
+      '</button>' +
+      '<button type="button" class="se-tb-btn se-img-bar-trigger" data-se-img-trigger="style" title="图片样式" aria-label="图片样式" aria-haspopup="menu" aria-expanded="false">' +
+        SE_ICONS.imgStyle +
+        '<span class="se-img-style-label">样式</span>' +
+        '<span class="se-img-caret" aria-hidden="true">' + SE_ICONS.chevronDown + '</span>' +
+      '</button>' +
+    '</div>' +
+    '<div class="se-img-group">' +
+      imgBarIconBtn('reset', 'reset', '还原图片默认状态') +
+    '</div>';
+
+  const imgSizeMenu = document.createElement('div');
+  imgSizeMenu.className = 'se-img-popover se-img-size-menu hidden';
+  imgSizeMenu.setAttribute('role', 'dialog');
+  imgSizeMenu.setAttribute('aria-label', '调整图片尺寸');
+  imgSizeMenu.innerHTML =
+    '<div class="se-img-size-presets">' +
+      IMAGE_SIZE_PRESETS.map((pct) => (
+        '<button type="button" class="se-img-size-chip" data-se-img-size="' + pct + '">' + pct + '</button>'
+      )).join('') +
+    '</div>' +
+    '<div class="se-img-size-custom">' +
+      '<input type="number" class="se-img-size-input" min="24" max="2400" placeholder="宽度 px">' +
+      '<button type="button" class="se-img-size-apply" data-se-img-size-apply="1">应用</button>' +
+    '</div>';
+
+  const imgAlignMenu = document.createElement('div');
+  imgAlignMenu.className = 'se-img-popover se-img-align-menu hidden';
+  imgAlignMenu.setAttribute('role', 'menu');
+  imgAlignMenu.setAttribute('aria-label', '图片对齐方式');
+  imgAlignMenu.innerHTML = [
+    { val: 'left', icon: 'alignLeft', label: '左对齐' },
+    { val: 'center', icon: 'alignCenter', label: '居中对齐' },
+    { val: 'right', icon: 'alignRight', label: '右对齐' },
+  ].map((opt) => (
+    '<button type="button" class="se-align-option" role="menuitemradio" aria-checked="false" data-se-img-align="' + opt.val + '" title="' + opt.label + '" aria-label="' + opt.label + '">' +
+      SE_ICONS[opt.icon] +
+    '</button>'
+  )).join('');
+
+  const imgStyleMenu = document.createElement('div');
+  imgStyleMenu.className = 'se-img-popover se-img-style-menu hidden';
+  imgStyleMenu.setAttribute('role', 'menu');
+  imgStyleMenu.setAttribute('aria-label', '图片样式');
+  imgStyleMenu.innerHTML = IMAGE_STYLE_OPTIONS.map((opt) => (
+    '<button type="button" class="se-img-style-option" role="menuitemradio" aria-checked="false" data-se-img-style="' + opt.value + '">' +
+      '<span class="se-img-style-check" aria-hidden="true">' + SE_ICONS.check + '</span>' +
+      '<span>' + escapeHtml(opt.label) + '</span>' +
+    '</button>'
+  )).join('');
+
   const stage = document.createElement('div');
   stage.className = 'se-stage se-mode-' + mode;
 
@@ -1552,6 +1910,10 @@ export function createMarkdownEditor(hostEl, options = {}) {
   hostEl.appendChild(tableBar);
   hostEl.appendChild(tableAddColBtn);
   hostEl.appendChild(tableAddRowBtn);
+  hostEl.appendChild(imageBar);
+  hostEl.appendChild(imgSizeMenu);
+  hostEl.appendChild(imgAlignMenu);
+  hostEl.appendChild(imgStyleMenu);
   hostEl.appendChild(headingMenu);
   hostEl.appendChild(colorMenu);
   hostEl.appendChild(alignMenu);
@@ -1593,7 +1955,6 @@ export function createMarkdownEditor(hostEl, options = {}) {
       TiptapVendor.TableRow,
       TiptapVendor.TableHeader,
       TiptapVendor.TableCell,
-      TiptapVendor.Image.configure({ allowBase64: true }),
     ].concat(customExts),
     content: { type: 'doc', content: [{ type: 'paragraph' }] },
     editorProps: {
@@ -2153,6 +2514,13 @@ export function createMarkdownEditor(hostEl, options = {}) {
     if (moreMenuOpen && !moreMenu.contains(target) && !(moreTrigger && moreTrigger.contains(target))) {
       closeMoreMenu();
     }
+    if (imgSubMenuOpen
+      && !imgSizeMenu.contains(target)
+      && !imgAlignMenu.contains(target)
+      && !imgStyleMenu.contains(target)
+      && !(target && target.closest && target.closest('[data-se-img-trigger]'))) {
+      closeImageSubMenus();
+    }
   }
 
   function handleDocKeyDown(e) {
@@ -2176,6 +2544,10 @@ export function createMarkdownEditor(hostEl, options = {}) {
       if (moreMenuOpen) {
         e.preventDefault();
         closeMoreMenu();
+      }
+      if (imgSubMenuOpen) {
+        e.preventDefault();
+        closeImageSubMenus();
       }
     }
   }
@@ -3013,6 +3385,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     if (mode !== 'wysiwyg') {
       bubbleMenu.classList.add('hidden');
       hideTableControls();
+      hideImageControls();
       return;
     }
     const inTable = tiptap.isActive('table');
@@ -3021,6 +3394,14 @@ export function createMarkdownEditor(hostEl, options = {}) {
     } else {
       hideTableControls();
     }
+
+    const imgCtx = findSelectedImageContext();
+    if (imgCtx) {
+      bubbleMenu.classList.add('hidden');
+      positionImageControls(imgCtx);
+      return;
+    }
+    hideImageControls();
 
     const sel = tiptap.state.selection;
     if (sel.empty || !tiptap.isFocused) {
@@ -3039,10 +3420,554 @@ export function createMarkdownEditor(hostEl, options = {}) {
     }
   }
 
+  // ---------- 独立图片浮动工具栏（旋转 / 裁剪 / 尺寸 / 超链接 / 对齐 / 样式 / 还原） ----------
+  let imgSubMenuOpen = null; // 'size' | 'align' | 'style' | null
+
+  function findSelectedImageContext() {
+    if (mode !== 'wysiwyg' || destroyed) return null;
+    const sel = tiptap.state.selection;
+    if (sel && sel.node && sel.node.type && sel.node.type.name === 'image') {
+      let domEl = null;
+      try {
+        const nodeDom = tiptap.view.nodeDOM(sel.from);
+        if (nodeDom && nodeDom.nodeType === 1) domEl = nodeDom;
+      } catch {}
+      return { pos: sel.from, node: sel.node, domEl };
+    }
+    return null;
+  }
+
+  function closeImageSubMenus() {
+    imgSubMenuOpen = null;
+    imgSizeMenu.classList.add('hidden');
+    imgAlignMenu.classList.add('hidden');
+    imgStyleMenu.classList.add('hidden');
+    Array.prototype.forEach.call(imageBar.querySelectorAll('[data-se-img-trigger]'), (btn) => {
+      btn.classList.remove('is-open');
+      btn.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  function hideImageControls() {
+    closeImageSubMenus();
+    imageBar.classList.add('hidden');
+  }
+
+  function updateSelectedImageAttrs(patch, targetPos) {
+    const ctx = typeof targetPos === 'number'
+      ? { pos: targetPos, node: tiptap.state.doc.nodeAt(targetPos) }
+      : findSelectedImageContext();
+    if (!ctx || !ctx.node || ctx.node.type.name !== 'image') return false;
+    const nextAttrs = Object.assign({}, ctx.node.attrs, patch);
+    tiptap.chain().command((c) => {
+      c.tr.setNodeMarkup(ctx.pos, undefined, nextAttrs);
+      return true;
+    }).run();
+    try {
+      tiptap.commands.setNodeSelection(ctx.pos);
+    } catch {}
+    updateContextualBars();
+    return true;
+  }
+
+  function syncImageBarStates(imgCtx) {
+    if (!imgCtx || !imgCtx.node) return;
+    const attrs = imgCtx.node.attrs || {};
+    const rot = normalizeImgRotateVal(attrs.rotate);
+    const width = normalizeImgWidthVal(attrs.width);
+    const align = normalizeImgAlignVal(attrs.align) || 'center';
+    const imgStyle = normalizeImgStyleVal(attrs.imgStyle) || 'none';
+    const href = normalizeImgHrefVal(attrs.href);
+
+    const rotBtn = imageBar.querySelector('[data-se-img-act="rotate"]');
+    if (rotBtn) {
+      rotBtn.classList.toggle('is-active', rot !== 0);
+      rotBtn.setAttribute('aria-pressed', rot !== 0 ? 'true' : 'false');
+      rotBtn.setAttribute('title', rot ? ('旋转 90°（当前 ' + rot + '°）') : '旋转 90°');
+    }
+
+    const linkBtn = imageBar.querySelector('[data-se-img-act="link"]');
+    if (linkBtn) {
+      linkBtn.classList.toggle('is-active', !!href);
+      linkBtn.setAttribute('aria-pressed', href ? 'true' : 'false');
+      linkBtn.setAttribute('title', href ? ('编辑图片超链接：' + href) : '添加图片超链接');
+    }
+
+    const sizeLabel = imageBar.querySelector('.se-img-size-label');
+    const sizeTrigger = imageBar.querySelector('[data-se-img-trigger="size"]');
+    if (sizeLabel) {
+      sizeLabel.textContent = width ? (IMG_WIDTH_PCT_TOKENS[width] ? width : (width + 'px')) : '尺寸';
+    }
+    if (sizeTrigger) sizeTrigger.classList.toggle('is-active', !!width);
+
+    Array.prototype.forEach.call(imgSizeMenu.querySelectorAll('[data-se-img-size]'), (chip) => {
+      const active = chip.getAttribute('data-se-img-size') === width;
+      chip.classList.toggle('is-active', active);
+    });
+    const sizeInput = imgSizeMenu.querySelector('.se-img-size-input');
+    if (sizeInput && document.activeElement !== sizeInput) {
+      sizeInput.value = (width && !IMG_WIDTH_PCT_TOKENS[width]) ? width : '';
+    }
+
+    const alignIconEl = imageBar.querySelector('.se-img-align-icon');
+    if (alignIconEl) {
+      const iconKey = align === 'left' ? 'alignLeft' : (align === 'right' ? 'alignRight' : 'alignCenter');
+      alignIconEl.innerHTML = SE_ICONS[iconKey];
+    }
+    Array.prototype.forEach.call(imgAlignMenu.querySelectorAll('[data-se-img-align]'), (btn) => {
+      const active = btn.getAttribute('data-se-img-align') === align;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+
+    const styleTrigger = imageBar.querySelector('[data-se-img-trigger="style"]');
+    const styleLabel = imageBar.querySelector('.se-img-style-label');
+    const matchedStyle = IMAGE_STYLE_OPTIONS.find((s) => s.value === imgStyle) || IMAGE_STYLE_OPTIONS[0];
+    if (styleTrigger) styleTrigger.classList.toggle('is-active', imgStyle !== 'none');
+    if (styleLabel) styleLabel.textContent = imgStyle === 'none' ? '样式' : matchedStyle.label;
+    Array.prototype.forEach.call(imgStyleMenu.querySelectorAll('[data-se-img-style]'), (btn) => {
+      const active = btn.getAttribute('data-se-img-style') === imgStyle;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-checked', active ? 'true' : 'false');
+    });
+  }
+
+  function positionImageControls(imgCtx) {
+    if (!imgCtx) {
+      hideImageControls();
+      return;
+    }
+    imageBar.classList.remove('hidden');
+    syncImageBarStates(imgCtx);
+
+    try {
+      const hostRect = hostEl.getBoundingClientRect();
+      const targetEl = (imgCtx.domEl && imgCtx.domEl.querySelector('.se-img-frame')) || imgCtx.domEl;
+      const imgRect = targetEl ? targetEl.getBoundingClientRect() : null;
+      if (!hostRect.width || !imgRect || !imgRect.width) {
+        imageBar.style.transform = 'translate3d(12px,42px,0)';
+        return;
+      }
+      const barWidth = imageBar.offsetWidth || 340;
+      const barHeight = imageBar.offsetHeight || 36;
+      const centerX = imgRect.left - hostRect.left + imgRect.width / 2 - barWidth / 2;
+      const x = Math.max(8, Math.min(hostRect.width - barWidth - 8, centerX));
+      const y = Math.max(40, imgRect.top - hostRect.top - barHeight - 8);
+      imageBar.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)';
+    } catch {
+      imageBar.style.transform = 'translate3d(12px,42px,0)';
+    }
+  }
+
+  function openImageSubMenu(kind) {
+    const imgCtx = findSelectedImageContext();
+    if (!imgCtx) return;
+    if (imgSubMenuOpen === kind) {
+      closeImageSubMenus();
+      return;
+    }
+    closeHeadingMenu();
+    closeColorMenu();
+    closeAlignMenu();
+    closeLineHeightMenu();
+    closeMoreMenu();
+    closeImageSubMenus();
+    syncImageBarStates(imgCtx);
+
+    const menuEl = kind === 'size' ? imgSizeMenu : (kind === 'align' ? imgAlignMenu : imgStyleMenu);
+    const triggerEl = imageBar.querySelector('[data-se-img-trigger="' + kind + '"]');
+    imgSubMenuOpen = kind;
+    menuEl.classList.remove('hidden');
+    if (triggerEl) {
+      triggerEl.classList.add('is-open');
+      triggerEl.setAttribute('aria-expanded', 'true');
+    }
+
+    try {
+      const hostRect = hostEl.getBoundingClientRect();
+      const btnRect = triggerEl ? triggerEl.getBoundingClientRect() : imageBar.getBoundingClientRect();
+      const menuW = kind === 'size' ? 224 : (kind === 'align' ? 124 : 132);
+      const maxX = hostRect.width > menuW + 16 ? hostRect.width - menuW - 8 : 8;
+      const rawX = btnRect.width ? (btnRect.left - hostRect.left) : 12;
+      const rawY = btnRect.height ? (btnRect.bottom - hostRect.top + 6) : 82;
+      const x = Math.max(8, Math.min(maxX, rawX));
+      const y = Math.max(40, rawY);
+      menuEl.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)';
+    } catch {
+      menuEl.style.transform = 'translate3d(12px,82px,0)';
+    }
+  }
+
+  function openImageLinkModal(imgCtx) {
+    const pos = imgCtx.pos;
+    const existingHref = normalizeImgHrefVal(imgCtx.node.attrs && imgCtx.node.attrs.href) || '';
+    openModal({
+      title: existingHref ? '编辑或移除图片超链接' : '添加图片超链接',
+      confirmText: existingHref ? '确定' : '添加链接',
+      contentHtml:
+        '<div class="project-modal-field cme-modal-field">' +
+          '<label for="se-img-link-url">' + (existingHref ? '链接地址（留空确认可移除图片链接）' : '链接地址（仅支持 http:// 或 https://）') + '</label>' +
+          '<input type="url" id="se-img-link-url" placeholder="https://example.com" value="' + escapeHtml(existingHref || 'https://') + '">' +
+        '</div>' +
+        '<div class="project-modal-status cme-modal-status" id="se-img-link-status"></div>',
+      onConfirm(body) {
+        const val = ((body.querySelector('#se-img-link-url') || {}).value || '').trim();
+        const st = body.querySelector('#se-img-link-status');
+        if (!val && existingHref) {
+          updateSelectedImageAttrs({ href: null }, pos);
+          return true;
+        }
+        const safe = normalizeImgHrefVal(val);
+        if (!safe) {
+          if (st) { st.textContent = '请输入以 http:// 或 https:// 开头的完整网址'; st.className = 'project-modal-status cme-modal-status is-error'; }
+          return false;
+        }
+        updateSelectedImageAttrs({ href: safe }, pos);
+        return true;
+      },
+    });
+  }
+
+  function openImageCropModal(imgCtx) {
+    const pos = imgCtx.pos;
+    const attrs = imgCtx.node.attrs || {};
+    const imgSrc = String(attrs.src || '');
+    if (!imgSrc) return;
+
+    const cropRect = { x: 10, y: 10, w: 80, h: 80, ratio: 0 };
+
+    openModal({
+      title: '裁剪图片',
+      wide: true,
+      confirmText: '确认裁剪',
+      contentHtml:
+        '<div class="project-modal-field cme-modal-field"><label>裁剪比例</label>' +
+          '<div class="project-modal-chips cme-modal-chips">' +
+            '<button type="button" class="project-modal-chip cme-modal-chip" data-crop-ratio="free">自由</button>' +
+            '<button type="button" class="project-modal-chip cme-modal-chip" data-crop-ratio="1:1">1:1</button>' +
+            '<button type="button" class="project-modal-chip cme-modal-chip" data-crop-ratio="16:9">16:9</button>' +
+            '<button type="button" class="project-modal-chip cme-modal-chip" data-crop-ratio="4:3">4:3</button>' +
+            '<button type="button" class="project-modal-chip cme-modal-chip" data-crop-ratio="3:2">3:2</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="cme-crop-stage">' +
+          '<div class="cme-crop-wrap">' +
+            '<img class="cme-crop-preview" alt="裁剪预览">' +
+            '<div class="cme-crop-box" data-crop-drag="move">' +
+              '<span class="cme-crop-corner is-nw" data-crop-drag="nw"></span>' +
+              '<span class="cme-crop-corner is-ne" data-crop-drag="ne"></span>' +
+              '<span class="cme-crop-corner is-sw" data-crop-drag="sw"></span>' +
+              '<span class="cme-crop-corner is-se" data-crop-drag="se"></span>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="cme-crop-grid">' +
+          '<div class="project-modal-field cme-modal-field"><label for="se-crop-x">左偏移 (%)</label><input type="number" id="se-crop-x" min="0" max="95" value="10"></div>' +
+          '<div class="project-modal-field cme-modal-field"><label for="se-crop-y">上偏移 (%)</label><input type="number" id="se-crop-y" min="0" max="95" value="10"></div>' +
+          '<div class="project-modal-field cme-modal-field"><label for="se-crop-w">宽度 (%)</label><input type="number" id="se-crop-w" min="5" max="100" value="80"></div>' +
+          '<div class="project-modal-field cme-modal-field"><label for="se-crop-h">高度 (%)</label><input type="number" id="se-crop-h" min="5" max="100" value="80"></div>' +
+        '</div>' +
+        '<div class="project-modal-status cme-modal-status" id="se-crop-status"></div>',
+      buildContent(body) {
+        const previewImg = body.querySelector('.cme-crop-preview');
+        const wrap = body.querySelector('.cme-crop-wrap');
+        const box = body.querySelector('.cme-crop-box');
+        const xIn = body.querySelector('#se-crop-x');
+        const yIn = body.querySelector('#se-crop-y');
+        const wIn = body.querySelector('#se-crop-w');
+        const hIn = body.querySelector('#se-crop-h');
+
+        if (previewImg) {
+          if (/^https?:\/\//i.test(imgSrc)) previewImg.crossOrigin = 'anonymous';
+          previewImg.src = imgSrc;
+        }
+
+        function clampRect() {
+          cropRect.w = Math.max(5, Math.min(100, Math.round(cropRect.w)));
+          cropRect.h = Math.max(5, Math.min(100, Math.round(cropRect.h)));
+          cropRect.x = Math.max(0, Math.min(100 - cropRect.w, Math.round(cropRect.x)));
+          cropRect.y = Math.max(0, Math.min(100 - cropRect.h, Math.round(cropRect.y)));
+        }
+
+        function syncBoxUI() {
+          clampRect();
+          if (box) {
+            box.style.left = cropRect.x + '%';
+            box.style.top = cropRect.y + '%';
+            box.style.width = cropRect.w + '%';
+            box.style.height = cropRect.h + '%';
+          }
+          if (xIn) xIn.value = String(cropRect.x);
+          if (yIn) yIn.value = String(cropRect.y);
+          if (wIn) wIn.value = String(cropRect.w);
+          if (hIn) hIn.value = String(cropRect.h);
+        }
+
+        syncBoxUI();
+
+        body.addEventListener('click', (e) => {
+          const chip = e.target.closest('[data-crop-ratio]');
+          if (!chip) return;
+          const rStr = chip.getAttribute('data-crop-ratio');
+          if (rStr === 'free') {
+            cropRect.ratio = 0;
+            cropRect.x = 10; cropRect.y = 10; cropRect.w = 80; cropRect.h = 80;
+            syncBoxUI();
+            return;
+          }
+          const parts = rStr.split(':');
+          const targetRatio = (parseFloat(parts[0]) || 1) / (parseFloat(parts[1]) || 1);
+          cropRect.ratio = targetRatio;
+          const nw = (previewImg && previewImg.naturalWidth) || 16;
+          const nh = (previewImg && previewImg.naturalHeight) || 9;
+          const imgRatio = nw / nh;
+          // 在图片百分比坐标系中按目标宽高比居中适配
+          if (imgRatio >= targetRatio) {
+            cropRect.h = 80;
+            cropRect.w = Math.min(100, Math.round(80 * (targetRatio / imgRatio)));
+          } else {
+            cropRect.w = 80;
+            cropRect.h = Math.min(100, Math.round(80 * (imgRatio / targetRatio)));
+          }
+          cropRect.x = Math.round((100 - cropRect.w) / 2);
+          cropRect.y = Math.round((100 - cropRect.h) / 2);
+          syncBoxUI();
+        });
+
+        [xIn, yIn, wIn, hIn].forEach((inp) => {
+          if (!inp) return;
+          inp.addEventListener('input', () => {
+            cropRect.x = parseFloat(xIn.value) || 0;
+            cropRect.y = parseFloat(yIn.value) || 0;
+            cropRect.w = parseFloat(wIn.value) || 5;
+            cropRect.h = parseFloat(hIn.value) || 5;
+            syncBoxUI();
+          });
+        });
+
+        if (box && wrap) {
+          box.addEventListener('mousedown', (ev) => {
+            const handleEl = ev.target.closest('[data-crop-drag]');
+            if (!handleEl) return;
+            ev.preventDefault();
+            const modeDrag = handleEl.getAttribute('data-crop-drag');
+            const rect = wrap.getBoundingClientRect();
+            if (!rect.width || !rect.height) return;
+            const startX = ev.clientX;
+            const startY = ev.clientY;
+            const snap = Object.assign({}, cropRect);
+
+            function onMove(mv) {
+              const dxPct = ((mv.clientX - startX) / rect.width) * 100;
+              const dyPct = ((mv.clientY - startY) / rect.height) * 100;
+              if (modeDrag === 'move') {
+                cropRect.x = snap.x + dxPct;
+                cropRect.y = snap.y + dyPct;
+              } else {
+                if (modeDrag.indexOf('e') >= 0) cropRect.w = snap.w + dxPct;
+                if (modeDrag.indexOf('s') >= 0) cropRect.h = snap.h + dyPct;
+                if (modeDrag.indexOf('w') >= 0) {
+                  const nx = Math.max(0, Math.min(snap.x + snap.w - 5, snap.x + dxPct));
+                  cropRect.w = snap.w + (snap.x - nx);
+                  cropRect.x = nx;
+                }
+                if (modeDrag.indexOf('n') >= 0) {
+                  const ny = Math.max(0, Math.min(snap.y + snap.h - 5, snap.y + dyPct));
+                  cropRect.h = snap.h + (snap.y - ny);
+                  cropRect.y = ny;
+                }
+              }
+              syncBoxUI();
+            }
+
+            function onUp() {
+              document.removeEventListener('mousemove', onMove);
+              document.removeEventListener('mouseup', onUp);
+            }
+
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+          });
+        }
+      },
+      async onConfirm(body) {
+        const statusEl = body.querySelector('#se-crop-status');
+        const previewImg = body.querySelector('.cme-crop-preview');
+        const xVal = Math.max(0, Math.min(95, parseFloat((body.querySelector('#se-crop-x') || {}).value) || 0));
+        const yVal = Math.max(0, Math.min(95, parseFloat((body.querySelector('#se-crop-y') || {}).value) || 0));
+        const wVal = Math.max(5, Math.min(100 - xVal, parseFloat((body.querySelector('#se-crop-w') || {}).value) || 100));
+        const hVal = Math.max(5, Math.min(100 - yVal, parseFloat((body.querySelector('#se-crop-h') || {}).value) || 100));
+
+        const nw = (previewImg && (previewImg.naturalWidth || previewImg.width)) || 0;
+        const nh = (previewImg && (previewImg.naturalHeight || previewImg.height)) || 0;
+        if (!nw || !nh) {
+          if (statusEl) { statusEl.textContent = '图片尚未加载完成，无法执行像素裁剪'; statusEl.className = 'project-modal-status cme-modal-status is-error'; }
+          return false;
+        }
+
+        const sx = Math.round((xVal / 100) * nw);
+        const sy = Math.round((yVal / 100) * nh);
+        const sw = Math.max(1, Math.round((wVal / 100) * nw));
+        const sh = Math.max(1, Math.round((hVal / 100) * nh));
+
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = sw;
+          canvas.height = sh;
+          const ctx2d = canvas.getContext('2d');
+          if (!ctx2d) throw new Error('Canvas 不可用');
+          ctx2d.drawImage(previewImg, sx, sy, sw, sh, 0, 0, sw, sh);
+
+          let nextSrc = '';
+          if (typeof opts.onUploadImage === 'function' && typeof canvas.toBlob === 'function') {
+            const blob = await new Promise((resolve) => {
+              try {
+                canvas.toBlob((b) => resolve(b), 'image/webp', 0.88);
+              } catch {
+                resolve(null);
+              }
+            });
+            if (blob) {
+              const name = ((attrs.alt || 'cropped').replace(/[^\w\u4e00-\u9fff-]+/g, '') || 'cropped') + '.webp';
+              let fileObj = blob;
+              try { fileObj = new File([blob], name, { type: blob.type || 'image/webp' }); } catch { blob.name = name; }
+              if (statusEl) { statusEl.textContent = '正在上传裁剪后的图片…'; statusEl.className = 'project-modal-status cme-modal-status'; }
+              const uploaded = await opts.onUploadImage(fileObj);
+              if (uploaded && uploaded.url) nextSrc = uploaded.url;
+            }
+          }
+          if (!nextSrc) {
+            nextSrc = canvas.toDataURL('image/webp', 0.88);
+            if (!nextSrc || !nextSrc.startsWith('data:image/')) {
+              nextSrc = canvas.toDataURL('image/png');
+            }
+          }
+          if (!nextSrc) throw new Error('裁剪结果生成失败');
+
+          updateSelectedImageAttrs({
+            src: nextSrc,
+            originalSrc: attrs.originalSrc || imgSrc,
+            width: null,
+          }, pos);
+          return true;
+        } catch {
+          if (statusEl) {
+            statusEl.textContent = '跨域图片受浏览器安全限制无法像素裁剪，请先转存为站内图片后再裁剪';
+            statusEl.className = 'project-modal-status cme-modal-status is-error';
+          }
+          return false;
+        }
+      },
+    });
+  }
+
+  function runImageAction(act) {
+    const imgCtx = findSelectedImageContext();
+    if (!imgCtx) return;
+    const attrs = imgCtx.node.attrs || {};
+    if (act === 'rotate') {
+      closeImageSubMenus();
+      const nextRot = (normalizeImgRotateVal(attrs.rotate) + 90) % 360;
+      updateSelectedImageAttrs({ rotate: nextRot }, imgCtx.pos);
+    } else if (act === 'crop') {
+      closeImageSubMenus();
+      openImageCropModal(imgCtx);
+    } else if (act === 'link') {
+      closeImageSubMenus();
+      openImageLinkModal(imgCtx);
+    } else if (act === 'reset') {
+      closeImageSubMenus();
+      const patch = {
+        width: null,
+        rotate: 0,
+        align: null,
+        imgStyle: null,
+        href: null,
+      };
+      if (attrs.originalSrc) {
+        patch.src = attrs.originalSrc;
+        patch.originalSrc = null;
+      }
+      updateSelectedImageAttrs(patch, imgCtx.pos);
+    }
+  }
+
+  imageBar.addEventListener('mousedown', (e) => {
+    const triggerBtn = e.target.closest('[data-se-img-trigger]');
+    if (triggerBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      openImageSubMenu(triggerBtn.getAttribute('data-se-img-trigger'));
+      return;
+    }
+    const actBtn = e.target.closest('[data-se-img-act]');
+    if (!actBtn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    runImageAction(actBtn.getAttribute('data-se-img-act'));
+  });
+
+  imgSizeMenu.addEventListener('mousedown', (e) => {
+    const chip = e.target.closest('[data-se-img-size]');
+    if (chip) {
+      e.preventDefault();
+      e.stopPropagation();
+      const val = chip.getAttribute('data-se-img-size');
+      closeImageSubMenus();
+      updateSelectedImageAttrs({ width: val === 'auto' ? null : normalizeImgWidthVal(val) });
+      return;
+    }
+    const applyBtn = e.target.closest('[data-se-img-size-apply]');
+    if (applyBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const input = imgSizeMenu.querySelector('.se-img-size-input');
+      const norm = normalizeImgWidthVal(input ? input.value : '');
+      closeImageSubMenus();
+      updateSelectedImageAttrs({ width: norm });
+    }
+  });
+
+  const imgSizeInputEl = imgSizeMenu.querySelector('.se-img-size-input');
+  if (imgSizeInputEl) {
+    imgSizeInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const norm = normalizeImgWidthVal(imgSizeInputEl.value);
+        closeImageSubMenus();
+        updateSelectedImageAttrs({ width: norm });
+      }
+    });
+  }
+
+  imgAlignMenu.addEventListener('mousedown', (e) => {
+    const btn = e.target.closest('[data-se-img-align]');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const nextAlign = normalizeImgAlignVal(btn.getAttribute('data-se-img-align'));
+    closeImageSubMenus();
+    updateSelectedImageAttrs({ align: nextAlign });
+  });
+
+  imgStyleMenu.addEventListener('mousedown', (e) => {
+    const btn = e.target.closest('[data-se-img-style]');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const raw = btn.getAttribute('data-se-img-style');
+    closeImageSubMenus();
+    updateSelectedImageAttrs({ imgStyle: raw === 'none' ? null : normalizeImgStyleVal(raw) });
+  });
+
   function handleWindowResize() {
     if (destroyed) return;
     if (mode === 'wysiwyg' && tiptap.isActive('table')) {
       positionTableControls();
+    }
+    const imgCtx = findSelectedImageContext();
+    if (mode === 'wysiwyg' && imgCtx) {
+      positionImageControls(imgCtx);
     }
   }
   if (typeof window !== 'undefined') {
@@ -3626,6 +4551,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     closeMoreMenu();
     closeSlashMenu();
     hideTableControls();
+    hideImageControls();
 
     suppressChange = true;
     try {
@@ -3683,6 +4609,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     closeLineHeightMenu();
     closeMoreMenu();
     hideTableControls();
+    hideImageControls();
     document.removeEventListener('mousedown', handleDocMouseDown);
     document.removeEventListener('keydown', handleDocKeyDown);
     if (typeof window !== 'undefined') {
@@ -3733,6 +4660,8 @@ export const CunzaiMarkdownEditor = {
   HEADING_OPTIONS,
   ALIGN_OPTIONS,
   LINE_HEIGHT_OPTIONS,
+  IMAGE_SIZE_PRESETS,
+  IMAGE_STYLE_OPTIONS,
   SLASH_COMMANDS,
   DEFAULT_EDITOR_LABELS,
   SE_ICONS,

@@ -1001,3 +1001,124 @@ test('工具栏行高下拉选择器支持双模调整、与对齐方式组合�
   ed1.destroy();
   ed2.destroy();
 });
+
+test('图片独立浮动工具栏（旋转/裁剪/尺寸/超链接/对齐/样式/还原）交互完整且选中图片时不误弹划词文本浮框', async () => {
+  const dom = new JSDOM('<!DOCTYPE html><html><body><div id="host"></div></body></html>', {
+    runScripts: 'outside-only',
+    url: 'https://image-toolbar.example.com/',
+  });
+  const { window } = dom;
+  window.requestAnimationFrame = () => 0;
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/reader.iife.min.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/editor.iife.min.js'), 'utf8'));
+
+  const host = window.document.getElementById('host');
+  let uploadedCount = 0;
+  const ed = window.CunzaiMarkdownEditor.create(host, {
+    value: '![示例图](https://cdn.example.com/origin.webp)\n\n正文段落',
+    async onUploadImage() {
+      uploadedCount += 1;
+      return { url: 'https://cdn.example.com/cropped-' + uploadedCount + '.webp' };
+    },
+  });
+
+  const imgBar = host.querySelector('.se-image-bar');
+  const bubble = host.querySelector('.se-bubble');
+  const sizeMenu = host.querySelector('.se-img-size-menu');
+  const alignMenu = host.querySelector('.se-img-align-menu');
+  const styleMenu = host.querySelector('.se-img-style-menu');
+  assert.ok(imgBar && sizeMenu && alignMenu && styleMenu, '应挂载图片独立浮动工具栏及子浮层');
+  assert.equal(imgBar.classList.contains('hidden'), true, '未选中图片时应隐藏图片工具栏');
+
+  // 验证 7 项核心功能按钮全部就位
+  assert.ok(imgBar.querySelector('[data-se-img-act="rotate"]'), '应包含旋转按钮');
+  assert.ok(imgBar.querySelector('[data-se-img-act="crop"]'), '应包含裁剪按钮');
+  assert.ok(imgBar.querySelector('[data-se-img-trigger="size"]'), '应包含图片尺寸调整触发器');
+  assert.ok(imgBar.querySelector('[data-se-img-act="link"]'), '应包含图片超链接按钮');
+  assert.ok(imgBar.querySelector('[data-se-img-trigger="align"]'), '应包含图片对齐方式触发器');
+  assert.ok(imgBar.querySelector('[data-se-img-trigger="style"]'), '应包含图片样式触发器');
+  assert.ok(imgBar.querySelector('[data-se-img-act="reset"]'), '应包含图片还原按钮');
+
+  // 1. 点击选中图片：显示独立图片工具栏，且绝不误弹文本划词浮框
+  const imgNodeEl = host.querySelector('[data-se-img-node]');
+  assert.ok(imgNodeEl, '应渲染自定义图片 NodeView');
+  imgNodeEl.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(imgBar.classList.contains('hidden'), false, '选中图片后应弹出图片独立工具栏');
+  assert.equal(bubble.classList.contains('hidden'), true, '选中图片时不应弹出文本加粗/斜体划词浮框');
+
+  // 2. 旋转 90°
+  imgBar.querySelector('[data-se-img-act="rotate"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.ok(ed.getValue().includes('cme-img-rot-90'), `旋转后应输出 cme-img-rot-90，实际: ${ed.getValue()}`);
+  assert.ok(imgBar.querySelector('[data-se-img-act="rotate"]').classList.contains('is-active'));
+
+  // 3. 图片尺寸调整：先选 50%，再输入自定义像素 420px
+  imgBar.querySelector('[data-se-img-trigger="size"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(sizeMenu.classList.contains('hidden'), false);
+  sizeMenu.querySelector('[data-se-img-size="50%"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.ok(ed.getValue().includes('cme-img-w-50'), `选 50% 后应输出 cme-img-w-50，实际: ${ed.getValue()}`);
+  assert.equal(imgBar.querySelector('.se-img-size-label').textContent, '50%');
+
+  imgBar.querySelector('[data-se-img-trigger="size"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  sizeMenu.querySelector('.se-img-size-input').value = '420';
+  sizeMenu.querySelector('[data-se-img-size-apply]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.ok(ed.getValue().includes('width="420"'), `自定义宽度后应输出 width="420"，实际: ${ed.getValue()}`);
+  assert.equal(imgBar.querySelector('.se-img-size-label').textContent, '420px');
+
+  // 4. 图片对齐方式：左对齐
+  imgBar.querySelector('[data-se-img-trigger="align"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(alignMenu.classList.contains('hidden'), false);
+  alignMenu.querySelector('[data-se-img-align="left"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.ok(ed.getValue().includes('cme-img-align-left'), `左对齐后应输出 cme-img-align-left，实际: ${ed.getValue()}`);
+
+  // 5. 图片样式：边框卡片
+  imgBar.querySelector('[data-se-img-trigger="style"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(styleMenu.classList.contains('hidden'), false);
+  styleMenu.querySelector('[data-se-img-style="card"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.ok(ed.getValue().includes('cme-img-style-card'), `选卡片样式后应输出 cme-img-style-card，实际: ${ed.getValue()}`);
+
+  // 6. 图片超链接
+  imgBar.querySelector('[data-se-img-act="link"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  const linkInput = window.document.querySelector('#se-img-link-url');
+  assert.ok(linkInput, '点击图片超链接应弹出链接弹窗');
+  linkInput.value = 'https://example.com/gallery';
+  window.document.querySelector('.cme-btn-primary').click();
+  assert.ok(ed.getValue().includes('href="https://example.com/gallery"'), `应写入图片超链接，实际: ${ed.getValue()}`);
+  assert.equal(host.querySelector('.se-img-link-badge').classList.contains('hidden'), false, '设置超链接后图片左上角应显示链接徽标');
+
+  // 7. 图片裁剪：打开裁剪弹窗、选择 1:1 比例并用模拟 Canvas 确认裁剪上传
+  const origCreateElement = window.document.createElement.bind(window.document);
+  window.document.createElement = (tagName, options) => {
+    const el = origCreateElement(tagName, options);
+    if (String(tagName).toLowerCase() === 'canvas') {
+      el.getContext = () => ({ drawImage() {} });
+      el.toBlob = (cb) => cb(new window.Blob(['mock-webp'], { type: 'image/webp' }));
+      el.toDataURL = () => 'data:image/png;base64,iVBORw0KGgo=';
+    }
+    return el;
+  };
+  try {
+    imgBar.querySelector('[data-se-img-act="crop"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    const cropModal = window.document.querySelector('.cme-crop-stage');
+    assert.ok(cropModal, '点击裁剪应打开交互式裁剪弹窗');
+    const previewImg = window.document.querySelector('.cme-crop-preview');
+    Object.defineProperty(previewImg, 'naturalWidth', { value: 800, configurable: true });
+    Object.defineProperty(previewImg, 'naturalHeight', { value: 600, configurable: true });
+    window.document.querySelector('[data-crop-ratio="1:1"]').click();
+    window.document.querySelector('.cme-btn-primary').click();
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(uploadedCount, 1, '确认裁剪后应通过 onUploadImage 上传裁剪图');
+    assert.ok(ed.getValue().includes('https://cdn.example.com/cropped-1.webp'), `裁剪后图片地址应更新，实际: ${ed.getValue()}`);
+  } finally {
+    window.document.createElement = origCreateElement;
+  }
+
+  // 8. 一键还原：清空旋转/尺寸/对齐/样式/超链接并恢复裁剪前原图，回归纯 Markdown
+  imgBar.querySelector('[data-se-img-act="reset"]').dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.equal(ed.getValue().split('\n')[0], '![示例图](https://cdn.example.com/origin.webp)', '点击还原后应恢复原图并清空全部样式回归纯 Markdown');
+
+  // 9. 光标移回正文后图片独立工具栏自动隐藏
+  ed._tiptap.commands.setTextSelection(ed._tiptap.state.doc.content.size - 1);
+  assert.equal(imgBar.classList.contains('hidden'), true, '离开图片后图片独立工具栏应自动隐藏');
+
+  ed.destroy();
+});

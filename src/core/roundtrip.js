@@ -44,6 +44,134 @@ function parseStyledBlockLine(text) {
   };
 }
 
+var IMG_WIDTH_PCT_SET = { '25%': '25', '50%': '50', '75%': '75', '100%': '100' };
+var IMG_STYLE_SET = { border: 'border', shadow: 'shadow', card: 'card', rounded: 'rounded' };
+var IMG_ALIGN_SET = { left: 'left', center: 'center', right: 'right' };
+
+function normalizeImgWidth(val) {
+  if (val == null) return null;
+  var s = String(val).trim();
+  if (!s) return null;
+  if (IMG_WIDTH_PCT_SET[s]) return s;
+  var pm = s.match(/^(\d{2,4})(?:px)?$/i);
+  if (pm) {
+    var n = parseInt(pm[1], 10);
+    if (n >= 24 && n <= 2400) return String(n);
+  }
+  return null;
+}
+
+function normalizeImgRotate(val) {
+  var n = parseInt(val, 10) || 0;
+  var norm = ((n % 360) + 360) % 360;
+  return (norm === 90 || norm === 180 || norm === 270) ? norm : 0;
+}
+
+function normalizeImgAlign(val) {
+  if (!val) return null;
+  var k = String(val).trim().toLowerCase();
+  return IMG_ALIGN_SET[k] || null;
+}
+
+function normalizeImgStyle(val) {
+  if (!val) return null;
+  var k = String(val).trim().toLowerCase();
+  return IMG_STYLE_SET[k] || null;
+}
+
+function normalizeImgHref(val) {
+  if (!val) return null;
+  var s = String(val).trim();
+  return /^https?:\/\/\S+$/i.test(s) ? s : null;
+}
+
+function escapeHtmlAttr(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function unescapeHtmlAttr(str) {
+  return String(str == null ? '' : str)
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
+function parseHtmlImgTag(tagStr, outerHref) {
+  var m = String(tagStr || '').match(/^<img\s+([^>]*?)\s*\/?>$/i);
+  if (!m) return null;
+  var attrStr = m[1];
+  var getAttr = function (name) {
+    var re = new RegExp('\\b' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\'|([^\\s"\'>]+))', 'i');
+    var am = attrStr.match(re);
+    if (!am) return null;
+    return unescapeHtmlAttr(am[1] != null ? am[1] : (am[2] != null ? am[2] : am[3]));
+  };
+  var src = getAttr('src');
+  if (!src || /^\s*javascript:/i.test(src)) return null;
+  var alt = getAttr('alt');
+  var title = getAttr('title');
+  var cls = getAttr('class') || '';
+  var widthAttr = getAttr('width');
+  var wPctM = cls.match(/\bcme-img-w-(25|50|75|100)\b/i);
+  var width = wPctM ? (wPctM[1] + '%') : normalizeImgWidth(widthAttr);
+  var rotM = cls.match(/\bcme-img-rot-(90|180|270)\b/i);
+  var rotate = rotM ? normalizeImgRotate(rotM[1]) : normalizeImgRotate(getAttr('data-cme-img-rot'));
+  var alM = cls.match(/\bcme-img-align-(left|center|right)\b/i);
+  var align = alM ? normalizeImgAlign(alM[1]) : normalizeImgAlign(getAttr('data-cme-img-align'));
+  var stM = cls.match(/\bcme-img-style-(border|shadow|card|rounded)\b/i);
+  var imgStyle = stM ? normalizeImgStyle(stM[1]) : normalizeImgStyle(getAttr('data-cme-img-style'));
+  var href = normalizeImgHref(outerHref || getAttr('data-cme-img-href'));
+
+  var attrs = { src: src, alt: alt || null, title: title || null };
+  if (width) attrs.width = width;
+  if (rotate) attrs.rotate = rotate;
+  if (align) attrs.align = align;
+  if (imgStyle) attrs.imgStyle = imgStyle;
+  if (href) attrs.href = href;
+  return { type: 'image', attrs: attrs };
+}
+
+function serializeImageNode(n) {
+  var a = (n && n.attrs) || {};
+  var alt = String(a.alt || '');
+  var src = String(a.src || '');
+  var title = a.title ? String(a.title) : '';
+  var width = normalizeImgWidth(a.width);
+  var rotate = normalizeImgRotate(a.rotate);
+  var align = normalizeImgAlign(a.align);
+  var imgStyle = normalizeImgStyle(a.imgStyle);
+  var href = normalizeImgHref(a.href);
+
+  if (!width && !rotate && !align && !imgStyle) {
+    var titlePart = title ? ' "' + title.replace(/"/g, '\\"') + '"' : '';
+    var mdImg = '![' + alt + '](' + src + titlePart + ')';
+    return href ? ('[' + mdImg + '](' + href + ')') : mdImg;
+  }
+
+  var classes = [];
+  if (align) classes.push('cme-img-align-' + align);
+  if (rotate) classes.push('cme-img-rot-' + rotate);
+  if (imgStyle) classes.push('cme-img-style-' + imgStyle);
+  if (width && IMG_WIDTH_PCT_SET[width]) classes.push('cme-img-w-' + IMG_WIDTH_PCT_SET[width]);
+
+  var htmlAttrs = ['src="' + escapeHtmlAttr(src) + '"'];
+  htmlAttrs.push('alt="' + escapeHtmlAttr(alt) + '"');
+  if (title) htmlAttrs.push('title="' + escapeHtmlAttr(title) + '"');
+  if (width && !IMG_WIDTH_PCT_SET[width]) htmlAttrs.push('width="' + escapeHtmlAttr(width) + '"');
+  if (classes.length) htmlAttrs.push('class="' + classes.join(' ') + '"');
+  var imgTag = '<img ' + htmlAttrs.join(' ') + '>';
+  if (href) {
+    return '<a href="' + escapeHtmlAttr(href) + '" target="_blank" rel="noopener noreferrer">' + imgTag + '</a>';
+  }
+  return imgTag;
+}
+
 // ---------- 稳定轻量内容指纹（FNV-1a 64-bit 双 32 位拼接，零依赖、跨 Node/浏览器一致） ----------
 function fnv1aHash(str) {
   var h1 = 0x811c9dc5;
@@ -471,6 +599,53 @@ function parseInlineToTiptap(src, activeMarks) {
       }
     }
 
+    // 带链接图片 [![alt](src "title")](href)
+    if (s[i] === '[' && s[i + 1] === '!' && s[i + 2] === '[') {
+      var closeImgAlt = s.indexOf('](', i + 3);
+      if (closeImgAlt > i + 2) {
+        var closeImgUrl = findMatchingParen(s, closeImgAlt + 1);
+        if (closeImgUrl > closeImgAlt + 1 && s[closeImgUrl + 1] === ']' && s[closeImgUrl + 2] === '(') {
+          var closeOuterHref = findMatchingParen(s, closeImgUrl + 2);
+          if (closeOuterHref > closeImgUrl + 2) {
+            var liAlt = s.slice(i + 3, closeImgAlt);
+            var liImgParts = splitLinkTarget(s.slice(closeImgAlt + 2, closeImgUrl).trim());
+            var liHrefParts = splitLinkTarget(s.slice(closeImgUrl + 3, closeOuterHref).trim());
+            var safeOuterHref = normalizeImgHref(liHrefParts.href);
+            if (liImgParts.href && safeOuterHref) {
+              out.push({
+                type: 'image',
+                attrs: { src: liImgParts.href, alt: liAlt || null, title: liImgParts.title || null, href: safeOuterHref },
+              });
+              i = closeOuterHref + 1;
+              continue;
+            }
+          }
+        }
+      }
+    }
+
+    // 增强图片 HTML：<a href="..."><img ...></a> 或 <img ...>
+    if (s[i] === '<') {
+      var linkedImgM = s.slice(i).match(/^<a\s+[^>]*href=(?:"([^"]*)"|'([^']*)')[^>]*>\s*(<img\s+[^>]*?\/?>)\s*<\/a>/i);
+      if (linkedImgM) {
+        var parsedLinkedImg = parseHtmlImgTag(linkedImgM[3], linkedImgM[1] || linkedImgM[2] || '');
+        if (parsedLinkedImg) {
+          out.push(parsedLinkedImg);
+          i += linkedImgM[0].length;
+          continue;
+        }
+      }
+      var plainImgM = s.slice(i).match(/^<img\s+[^>]*?\/?>/i);
+      if (plainImgM) {
+        var parsedPlainImg = parseHtmlImgTag(plainImgM[0], null);
+        if (parsedPlainImg) {
+          out.push(parsedPlainImg);
+          i += plainImgM[0].length;
+          continue;
+        }
+      }
+    }
+
     // 图片 ![alt](src "title")（含完整历史 Base64）
     if (s[i] === '!' && s[i + 1] === '[') {
       var closeAlt = s.indexOf('](', i + 2);
@@ -864,10 +1039,7 @@ function serializeInlineNodes(nodes) {
     } else if (n.type === 'footnoteRef') {
       out += '[^' + String((n.attrs && n.attrs.id) || '1') + ']';
     } else if (n.type === 'image') {
-      var alt = String((n.attrs && n.attrs.alt) || '');
-      var src = String((n.attrs && n.attrs.src) || '');
-      var title = n.attrs && n.attrs.title ? ' "' + String(n.attrs.title).replace(/"/g, '\\"') + '"' : '';
-      out += '![' + alt + '](' + src + title + ')';
+      out += serializeImageNode(n);
     } else if (n.type === 'text') {
       out += applyMarks(n.text || '', n.marks || []);
     }
@@ -933,6 +1105,8 @@ function serializeBlockNode(node) {
     }
     case 'horizontalRule':
       return '---';
+    case 'image':
+      return serializeImageNode(node);
     case 'codeBlock': {
       var lang = (node.attrs && node.attrs.language) || '';
       var code = (node.content || []).map(function (c) { return c.text || ''; }).join('');

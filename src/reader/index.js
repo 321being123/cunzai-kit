@@ -459,7 +459,7 @@ export function sanitizedMarkdown(md, opts = {}) {
       USE_PROFILES: { html: true, mathMl: true },
       FORBID_TAGS: ['iframe', 'script', 'object', 'embed', 'style', 'svg', 'form'],
       FORBID_ATTR: ['style', 'onerror', 'onload', 'onclick', 'onmouseover', 'srcdoc'],
-      ADD_ATTR: ['target', 'rel', 'referrerpolicy', 'loading', 'data-video-url', 'data-video-provider', 'data-video-title', 'data-video-play', 'data-cme-fg', 'data-cme-bg', 'data-cme-align', 'data-cme-lh', 'colspan', 'rowspan'],
+      ADD_ATTR: ['target', 'rel', 'referrerpolicy', 'loading', 'data-video-url', 'data-video-provider', 'data-video-title', 'data-video-play', 'data-cme-fg', 'data-cme-bg', 'data-cme-align', 'data-cme-lh', 'data-cme-img-align', 'data-cme-img-rot', 'data-cme-img-style', 'colspan', 'rowspan'],
     });
   }
   return '<pre>' + escapeHtml(text) + '</pre>';

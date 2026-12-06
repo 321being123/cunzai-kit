@@ -192,3 +192,40 @@ test('段落与标题行高（cme-lh-*）及与对齐方式组合往返保真，
   assert.ok(normalized.startsWith('## 居中两倍行高标题'));
   assert.ok(normalized.includes('\n\n1.5倍行高 **加粗** 段落\n\n'));
 });
+
+test('图片增强属性（尺寸/旋转/对齐/样式/超链接）三态往返保真与还原纯 Markdown', () => {
+  const md = [
+    '[![链接图](https://cdn.example.com/a.webp)](https://example.com/docs)',
+    '',
+    '<img src="https://cdn.example.com/b.webp" alt="卡片图" width="420" class="cme-img-align-left cme-img-rot-90 cme-img-style-card">',
+    '',
+    '<a href="https://example.com/full" target="_blank" rel="noopener noreferrer"><img src="https://cdn.example.com/c.webp" alt="阴影图" class="cme-img-align-right cme-img-style-shadow cme-img-w-50"></a>',
+  ].join('\n');
+
+  const doc = markdownToTiptapDoc(md);
+  const img1 = doc.content[0].content[0];
+  const img2 = doc.content[1].content[0];
+  const img3 = doc.content[2].content[0];
+
+  assert.equal(img1.type, 'image');
+  assert.equal(img1.attrs.href, 'https://example.com/docs');
+  assert.equal(img2.attrs.width, '420');
+  assert.equal(img2.attrs.align, 'left');
+  assert.equal(img2.attrs.rotate, 90);
+  assert.equal(img2.attrs.imgStyle, 'card');
+  assert.equal(img3.attrs.href, 'https://example.com/full');
+  assert.equal(img3.attrs.width, '50%');
+  assert.equal(img3.attrs.align, 'right');
+  assert.equal(img3.attrs.imgStyle, 'shadow');
+
+  assert.equal(tiptapDocToMarkdown(doc, md, false), md);
+
+  const cloned = JSON.parse(JSON.stringify(doc));
+  cloned.content.forEach((n) => { n.attrs.cleanHash = null; });
+  assert.equal(tiptapDocToMarkdown(cloned, md, true).trim(), md);
+
+  // 清除全部增强属性后应还原为纯 Markdown 图片语法
+  Object.assign(cloned.content[1].content[0].attrs, { width: null, align: null, rotate: 0, imgStyle: null, href: null });
+  const resetOut = tiptapDocToMarkdown(cloned, md, true);
+  assert.ok(resetOut.includes('![卡片图](https://cdn.example.com/b.webp)'));
+});

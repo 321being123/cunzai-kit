@@ -169,9 +169,16 @@ export interface LineHeightOptionItem {
   label: string;
 }
 
+export interface ImageStyleOptionItem {
+  value: 'none' | 'border' | 'shadow' | 'card' | 'rounded';
+  label: string;
+}
+
 export declare const HEADING_OPTIONS: readonly HeadingOptionItem[];
 export declare const ALIGN_OPTIONS: readonly AlignOptionItem[];
 export declare const LINE_HEIGHT_OPTIONS: readonly LineHeightOptionItem[];
+export declare const IMAGE_SIZE_PRESETS: readonly string[];
+export declare const IMAGE_STYLE_OPTIONS: readonly ImageStyleOptionItem[];
 export declare const SLASH_COMMANDS: readonly SlashCommandItem[];
 export declare const DEFAULT_EDITOR_LABELS: Required<EditorLabels>;
 export declare const SE_ICONS: Record<string, string>;

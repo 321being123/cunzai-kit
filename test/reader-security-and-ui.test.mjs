@@ -173,3 +173,28 @@ test('阅读端渲染行高类（cme-lh-*）及与对齐方式组合且零内联
   const h2 = el.querySelector('h2.cme-align-center.cme-lh-2');
   assert.ok(h2 && h2.textContent.includes('居中两倍行高标题'));
 });
+
+test('阅读端安全渲染增强图片（尺寸/旋转/对齐/样式/超链接），零内联 style 且带链接图片不误触灯箱', async () => {
+  const dom = createDom();
+  const el = dom.window.document.getElementById('content');
+  const md = [
+    '<img src="https://cdn.example.com/pic.webp" alt="样式图" width="360" class="cme-img-align-left cme-img-rot-90 cme-img-style-card">',
+    '',
+    '<a href="https://example.com/target" target="_blank" rel="noopener noreferrer"><img src="https://cdn.example.com/linked.webp" alt="链接图" class="cme-img-w-50 cme-img-style-shadow"></a>',
+  ].join('\n');
+  await renderMarkdownSafe(el, md, { renderMathML });
+  assert.ok(!/\bstyle\s*=/i.test(el.innerHTML), '增强图片渲染不应包含内联 style');
+
+  const styledImg = el.querySelector('img.cme-img-align-left.cme-img-rot-90.cme-img-style-card');
+  assert.ok(styledImg, '应保留增强图片的语义类');
+  assert.equal(styledImg.getAttribute('width'), '360');
+
+  const linkedImg = el.querySelector('a[href="https://example.com/target"] > img.cme-img-w-50.cme-img-style-shadow');
+  assert.ok(linkedImg, '应保留带超链接的图片与样式类');
+
+  // 带超链接的图片点击不弹灯箱，普通增强图片点击正常弹灯箱
+  linkedImg.click();
+  assert.equal(dom.window.document.querySelector('.md-lightbox'), null, '带超链接的图片点击不应误弹灯箱');
+  styledImg.click();
+  assert.ok(dom.window.document.querySelector('.md-lightbox'), '未设超链接的图片点击应正常打开灯箱');
+});
