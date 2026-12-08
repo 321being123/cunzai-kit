@@ -332,7 +332,7 @@ function splitTableRow(text) {
 }
 
 function isHrLine(text) {
-  return /^\s{0,3}(?:(?:\*\s*){3,}|(?:-\s*){3,}|(?:_\s*){3,})$/.test(text);
+  return /^[ \t]{0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/.test(text);
 }
 
 function isHeadingLine(text) {
@@ -718,7 +718,12 @@ function parseInlineToTiptap(src, activeMarks) {
     if (s[i] === '=' && s[i + 1] === '=') {
       var closeHl = s.indexOf('==', i + 2);
       if (closeHl > i + 2 && s.slice(i + 2, closeHl).indexOf('\n') < 0) {
-        var hlNodes = parseInlineToTiptap(s.slice(i + 2, closeHl), marks.concat([{ type: 'highlight' }]));
+        var hlInner = s.slice(i + 2, closeHl);
+        if (/^[\s\u00A0\u200B\uFEFF]+$/.test(hlInner)) {
+          i = closeHl + 2;
+          continue;
+        }
+        var hlNodes = parseInlineToTiptap(hlInner, marks.concat([{ type: 'highlight' }]));
         out = out.concat(hlNodes);
         i = closeHl + 2;
         continue;
@@ -771,7 +776,12 @@ function parseInlineToTiptap(src, activeMarks) {
     if (s[i] === '~' && s[i + 1] === '~') {
       var closeStrike = s.indexOf('~~', i + 2);
       if (closeStrike > i + 2 && s.slice(i + 2, closeStrike).indexOf('\n') < 0) {
-        var stNodes = parseInlineToTiptap(s.slice(i + 2, closeStrike), marks.concat([{ type: 'strike' }]));
+        var stInner = s.slice(i + 2, closeStrike);
+        if (/^[\s\u00A0\u200B\uFEFF]+$/.test(stInner)) {
+          i = closeStrike + 2;
+          continue;
+        }
+        var stNodes = parseInlineToTiptap(stInner, marks.concat([{ type: 'strike' }]));
         out = out.concat(stNodes);
         i = closeStrike + 2;
         continue;
@@ -782,7 +792,12 @@ function parseInlineToTiptap(src, activeMarks) {
     if (s[i] === '*' && s[i + 1] === '*' && s[i + 2] !== '*') {
       var closeBold = s.indexOf('**', i + 2);
       if (closeBold > i + 2 && s.slice(i + 2, closeBold).indexOf('\n') < 0) {
-        var bNodes = parseInlineToTiptap(s.slice(i + 2, closeBold), marks.concat([{ type: 'bold' }]));
+        var boldInner = s.slice(i + 2, closeBold);
+        if (/^[\s\u00A0\u200B\uFEFF]+$/.test(boldInner)) {
+          i = closeBold + 2;
+          continue;
+        }
+        var bNodes = parseInlineToTiptap(boldInner, marks.concat([{ type: 'bold' }]));
         out = out.concat(bNodes);
         i = closeBold + 2;
         continue;
@@ -1090,6 +1105,13 @@ function serializeInlineNodes(nodes) {
   return out;
 }
 
+function wrapMarkdownDelim(str, delim) {
+  var raw = String(str);
+  var m = raw.match(/^([\s\u00A0\u200B\uFEFF]*)([\s\S]*?)([\s\u00A0\u200B\uFEFF]*)$/);
+  if (!m || !m[2]) return raw;
+  return m[1] + delim + m[2] + delim + m[3];
+}
+
 function applyMarks(text, marks) {
   if (!marks || !marks.length) return text;
   var s = String(text);
@@ -1101,13 +1123,13 @@ function applyMarks(text, marks) {
   for (var i = 0; i < marks.length; i++) {
     var m = marks[i];
     if (m.type === 'code') continue;
-    if (m.type === 'bold') s = '**' + s + '**';
-    else if (m.type === 'italic') s = '*' + s + '*';
+    if (m.type === 'bold') s = wrapMarkdownDelim(s, '**');
+    else if (m.type === 'italic') s = wrapMarkdownDelim(s, '*');
     else if (m.type === 'underline') s = '<u>' + s + '</u>';
-    else if (m.type === 'strike') s = '~~' + s + '~~';
+    else if (m.type === 'strike') s = wrapMarkdownDelim(s, '~~');
     else if (m.type === 'highlight') {
       var bgId = m.attrs && m.attrs.color ? normalizeColorId(m.attrs.color) : null;
-      s = bgId ? '<mark class="cme-bg-' + bgId + '">' + s + '</mark>' : '==' + s + '==';
+      s = bgId ? '<mark class="cme-bg-' + bgId + '">' + s + '</mark>' : wrapMarkdownDelim(s, '==');
     } else if (m.type === 'textColor') {
       var fgId = m.attrs && m.attrs.color ? normalizeColorId(m.attrs.color) : null;
       if (fgId) s = '<span class="cme-fg-' + fgId + '">' + s + '</span>';
@@ -1135,6 +1157,7 @@ function serializeBlockNode(node) {
       if (pClasses.length) {
         return '<p class="' + pClasses.join(' ') + '">' + pText + '</p>';
       }
+      if (/^[\u00A0\u200B\uFEFF]+$/.test(pText)) return '';
       return pText;
     }
     case 'heading': {

@@ -253,3 +253,43 @@ test('正文字号（cme-fs-*）与颜色/加粗叠加三态往返保真，清�
   assert.ok(reparsed && reparsed.marks.some((m) => m.type === 'textColor' && m.attrs.color === 'df2a3f'));
   assert.ok(reparsed && reparsed.marks.some((m) => m.type === 'bold'));
 });
+
+test('富文本粘贴纯空白/NBSP 强调节点不输出裸 ** **，且将边界空白移出标记外（#238 回归）', () => {
+  const dirtyDoc = {
+    type: 'doc',
+    content: [
+      {
+        type: 'paragraph',
+        content: [{ type: 'text', text: '\u00A0', marks: [{ type: 'bold' }] }],
+      },
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: '前缀' },
+          { type: 'text', text: ' \u00A0 ', marks: [{ type: 'bold' }] },
+          { type: 'text', text: '\u00A0核心结论\u00A0', marks: [{ type: 'bold' }] },
+          { type: 'text', text: '  ', marks: [{ type: 'italic' }] },
+          { type: 'text', text: '\u00A0删除\u00A0', marks: [{ type: 'strike' }] },
+          { type: 'text', text: '\u00A0高亮\u00A0', marks: [{ type: 'highlight' }] },
+        ],
+      },
+    ],
+  };
+  const out = tiptapDocToMarkdown(dirtyDoc, '', true);
+  assert.ok(!out.includes('**\u00A0**'), '纯 NBSP 加粗不得序列化为 **\\u00A0**: ' + JSON.stringify(out));
+  assert.ok(!out.includes('** **'), '纯空白加粗不得序列化为 ** **: ' + JSON.stringify(out));
+  assert.ok(!out.includes('*  *'), '纯空白斜体不得序列化为 *  *: ' + JSON.stringify(out));
+  assert.ok(out.includes('\u00A0**核心结论**\u00A0'), '边界 NBSP 应移出 ** 外侧: ' + JSON.stringify(out));
+  assert.ok(out.includes('\u00A0~~删除~~\u00A0'), '边界 NBSP 应移出 ~~ 外侧: ' + JSON.stringify(out));
+  assert.ok(out.includes('\u00A0==高亮==\u00A0'), '边界 NBSP 应移出 == 外侧: ' + JSON.stringify(out));
+
+  // 存量 **\u00A0** 段落不应被误判为分割线，重序列化后应自愈清空
+  const legacy = '上一段\n\n**\u00A0**\n\n**原文片段**';
+  const parsed = markdownToTiptapDoc(legacy);
+  assert.equal(parsed.content[1].type, 'paragraph', '**\\u00A0** 不应被误判为 horizontalRule');
+  const cloned = JSON.parse(JSON.stringify(parsed));
+  cloned.content[1].attrs.cleanHash = null;
+  const healed = tiptapDocToMarkdown(cloned, legacy, true);
+  assert.ok(!healed.includes('**\u00A0**'), '重序列化存量 **\\u00A0** 应自愈清空');
+  assert.ok(healed.includes('**原文片段**'));
+});

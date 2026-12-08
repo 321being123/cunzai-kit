@@ -138,8 +138,13 @@ function computeGfmTableLineFlags(lines) {
   return flags;
 }
 
+const ASCII_HR_LINE_RE = /^[ \t]{0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/;
+const UNICODE_WS_ONLY_RE = /^[\s\u00A0\u200B\uFEFF]+$/;
+const EDGE_WS_RE = /^[\s\u00A0\u200B\uFEFF]+|[\s\u00A0\u200B\uFEFF]+$/g;
+
 function normalizeEmphasisSegment(seg) {
   if (!seg || seg.indexOf('**') < 0) return seg;
+  if (ASCII_HR_LINE_RE.test(seg)) return seg;
   const protectedTokens = [];
   const masked = seg.replace(/(`+)([\s\S]*?)\1|\$(?!\s)(?:\\.|[^$\n])+?(?<!\s)\$/g, (m) => {
     const idx = protectedTokens.length;
@@ -167,11 +172,24 @@ function normalizeEmphasisSegment(seg) {
     const openPos = positions[p];
     const closePos = positions[p + 1];
     const rawInner = masked.slice(openPos + 2, closePos);
-    if (!rawInner.trim() || rawInner.indexOf('\n') >= 0) {
+    if (rawInner.indexOf('\n') >= 0) {
       p += 1;
       continue;
     }
-    const trimmed = rawInner.replace(/^[ \t]+|[ \t]+$/g, '');
+    if (UNICODE_WS_ONLY_RE.test(rawInner)) {
+      const before = masked.slice(cursor, openPos);
+      const hasLeftText = masked.slice(0, openPos).replace(EDGE_WS_RE, '').length > 0;
+      const hasRightText = masked.slice(closePos + 2).replace(EDGE_WS_RE, '').length > 0;
+      out += before + (hasLeftText && hasRightText ? ' ' : '');
+      cursor = closePos + 2;
+      p += 2;
+      continue;
+    }
+    const trimmed = rawInner.replace(EDGE_WS_RE, '');
+    if (!trimmed) {
+      p += 1;
+      continue;
+    }
     const before = masked.slice(cursor, openPos);
     const prevChar = openPos > 0 ? masked[openPos - 1] : '';
     const nextChar = closePos + 2 < masked.length ? masked[closePos + 2] : '';
@@ -301,6 +319,7 @@ function processInlineExtensions(line, stash, customRenderMathML) {
 
   // 高亮 ==...==
   s = s.replace(/==([^=\n]+?)==/g, (_, inner) => {
+    if (UNICODE_WS_ONLY_RE.test(inner)) return '';
     return '<mark class="md-mark">' + inner + '</mark>';
   });
 

@@ -207,3 +207,29 @@ test('阅读端渲染正文字号类（cme-fs-*）且严格保持零内联 style
   const sp = el.querySelector('span.cme-fs-20');
   assert.ok(sp && sp.innerHTML.includes('<strong>二十号加粗</strong>'));
 });
+
+test('阅读端剥离纯 NBSP/空白空加粗并修复带边界空白的加粗，同时保留合法分割线与行内代码（#238 回归）', async () => {
+  const dom = createDom();
+  const el = dom.window.document.getElementById('content');
+  const md = [
+    '其他____________',
+    '',
+    '**\u00A0**',
+    '',
+    '**\u00A0原文片段\u00A0**',
+    '',
+    '行内示例：前半**\u00A0**后半，代码块保留 `**\u00A0**`。',
+    '',
+    '---',
+    '',
+    '** **',
+  ].join('\n');
+
+  await renderMarkdownSafe(el, md, { renderMathML });
+  const textWithoutCode = el.innerHTML.replace(/<code>[\s\S]*?<\/code>/g, '');
+  assert.ok(!textWithoutCode.includes('**'), '正文不得残留裸 ** 符号: ' + el.innerHTML);
+  assert.ok(el.innerHTML.includes('<strong>原文片段</strong>'), '带 NBSP 边界的加粗应正确渲染为 <strong>: ' + el.innerHTML);
+  const codeEl = el.querySelector('code');
+  assert.ok(codeEl && codeEl.textContent === '**\u00A0**', '行内代码中的 **\\u00A0** 必须原样保留');
+  assert.equal(el.querySelectorAll('hr').length, 2, '合法分割线 --- 与 ASCII ** ** 应保持为 <hr>');
+});
