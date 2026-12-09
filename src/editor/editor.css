@@ -1431,6 +1431,13 @@
   color: #94a3b8;
   cursor: not-allowed;
 }
+.se-bubble-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--cme-border, #e2e8f0);
+  flex-shrink: 0;
+}
 
 .se-slash-menu {
   position: absolute;

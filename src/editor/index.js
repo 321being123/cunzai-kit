@@ -1955,6 +1955,13 @@ export function createMarkdownEditor(hostEl, options = {}) {
   fileInput.accept = 'image/png,image/jpeg,image/webp,image/gif';
   fileInput.className = 'hidden';
 
+  const bubbleAlignHtml = showAlign
+    ? '<span class="se-bubble-sep" aria-hidden="true"></span>' +
+      iconBtn('alignLeft', 'alignLeft', '左对齐') +
+      iconBtn('alignCenter', 'alignCenter', '居中对齐') +
+      iconBtn('alignRight', 'alignRight', '右对齐')
+    : '';
+
   const bubbleMenu = document.createElement('div');
   bubbleMenu.className = 'se-bubble hidden';
   bubbleMenu.innerHTML =
@@ -1964,7 +1971,8 @@ export function createMarkdownEditor(hostEl, options = {}) {
     iconBtn('strike', 'strike', '删除线') +
     textColorBtnHtml +
     iconBtn('inlineCode', 'inlineCode', '行内代码') +
-    iconBtn('link', 'link', '插入链接');
+    iconBtn('link', 'link', '插入链接') +
+    bubbleAlignHtml;
 
   const headingTrigger = toolbar.querySelector('[data-se-heading-trigger]');
   const headingTriggerLabel = headingTrigger ? headingTrigger.querySelector('.se-heading-trigger-label') : null;
@@ -3070,6 +3078,18 @@ export function createMarkdownEditor(hostEl, options = {}) {
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-checked', active ? 'true' : 'false');
     });
+    const bubbleAlignMap = [
+      ['alignLeft', matched.value === 'left'],
+      ['alignCenter', matched.value === 'center'],
+      ['alignRight', matched.value === 'right'],
+    ];
+    bubbleAlignMap.forEach(([cmd, active]) => {
+      const b = bubbleMenu.querySelector('[data-se-cmd="' + cmd + '"]');
+      if (b) {
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+    });
   }
 
   function positionAlignMenu() {
@@ -3782,9 +3802,11 @@ export function createMarkdownEditor(hostEl, options = {}) {
     try {
       const coords = tiptap.view.coordsAtPos(sel.from);
       const hostRect = hostEl.getBoundingClientRect();
-      const x = Math.max(8, Math.min(hostRect.width - 240, coords.left - hostRect.left));
-      const y = Math.max(4, coords.top - hostRect.top - 42);
       bubbleMenu.classList.remove('hidden');
+      const bubbleWidth = bubbleMenu.offsetWidth || (showAlign ? 348 : 240);
+      const maxX = Math.max(8, hostRect.width - bubbleWidth - 8);
+      const x = Math.max(8, Math.min(maxX, coords.left - hostRect.left));
+      const y = Math.max(4, coords.top - hostRect.top - 42);
       bubbleMenu.style.transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)';
     } catch {
       bubbleMenu.classList.add('hidden');
@@ -4766,6 +4788,9 @@ export function createMarkdownEditor(hostEl, options = {}) {
     if (cmd === 'underline') { toggleInlineFormat('underline'); return; }
     if (cmd === 'strike') { toggleInlineFormat('strike'); return; }
     if (cmd === 'inlineCode') { toggleInlineFormat('code'); return; }
+    if (cmd === 'alignLeft') { applyTextAlign('left'); return; }
+    if (cmd === 'alignCenter') { applyTextAlign('center'); return; }
+    if (cmd === 'alignRight') { applyTextAlign('right'); return; }
 
     const ch = tiptap.chain().focus();
     switch (cmd) {

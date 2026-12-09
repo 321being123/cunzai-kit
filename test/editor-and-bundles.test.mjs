@@ -1281,3 +1281,42 @@ test('v1.0.12 原生支持 <u> 下划线读写往返与工具栏按钮（不露�
 
   ed.destroy();
 });
+
+test('v1.0.14 划词浮窗支持左/中/右对齐按钮、激活态同步及隐藏配置', () => {
+  const dom = new JSDOM('<!DOCTYPE html><html><body><div id="host-ba1"></div><div id="host-ba2"></div></body></html>', {
+    runScripts: 'outside-only',
+    url: 'https://bubble-align.example.com/',
+  });
+  const { window } = dom;
+  window.requestAnimationFrame = () => 0;
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/reader.iife.min.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/editor.iife.min.js'), 'utf8'));
+
+  const host1 = window.document.getElementById('host-ba1');
+  const ed1 = window.CunzaiMarkdownEditor.create(host1, { value: '测试选中文字设置对齐' });
+
+  const leftBtn = host1.querySelector('.se-bubble [data-se-cmd="alignLeft"]');
+  const centerBtn = host1.querySelector('.se-bubble [data-se-cmd="alignCenter"]');
+  const rightBtn = host1.querySelector('.se-bubble [data-se-cmd="alignRight"]');
+  assert.ok(leftBtn && centerBtn && rightBtn, '划词浮窗应渲染左/中/右对齐按钮');
+
+  ed1._tiptap.commands.setTextSelection({ from: 1, to: 5 });
+  centerBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.ok(centerBtn.classList.contains('is-active'), '点击居中后居中按钮应高亮');
+  assert.ok(ed1.getValue().includes('cme-align-center'), `居中后应输出 cme-align-center，实际: ${ed1.getValue()}`);
+
+  rightBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.ok(rightBtn.classList.contains('is-active'), '点击右对齐后右对齐按钮应高亮');
+  assert.ok(ed1.getValue().includes('cme-align-right'), `右对齐后应输出 cme-align-right，实际: ${ed1.getValue()}`);
+
+  leftBtn.dispatchEvent(new window.MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.ok(leftBtn.classList.contains('is-active'), '点击左对齐后左对齐按钮应高亮');
+  assert.ok(!ed1.getValue().includes('cme-align-'), `恢复左对齐后应清理对齐标记，实际: ${ed1.getValue()}`);
+
+  const host2 = window.document.getElementById('host-ba2');
+  const ed2 = window.CunzaiMarkdownEditor.create(host2, { toolbar: { hideActions: ['align'] } });
+  assert.equal(host2.querySelector('.se-bubble [data-se-cmd="alignCenter"]'), null, 'hideActions 含 align 时浮窗不渲染对齐按钮');
+
+  ed1.destroy();
+  ed2.destroy();
+});
