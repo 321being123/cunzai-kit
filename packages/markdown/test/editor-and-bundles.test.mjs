@@ -1320,3 +1320,60 @@ test('v1.0.14 划词浮窗支持左/中/右对齐按钮、激活态同步及隐�
   ed1.destroy();
   ed2.destroy();
 });
+
+test('v1.0.18 F-01 回归：所见即所得真实回车留空行、文末留空行续写、空行内输入与清空段落保真', () => {
+  const dom = new JSDOM('<!DOCTYPE html><html><body><div id="h1"></div><div id="h2"></div><div id="h3"></div><div id="h4"></div></body></html>', {
+    runScripts: 'outside-only',
+    url: 'https://blankline-wysiwyg.example.com/',
+  });
+  const { window } = dom;
+  window.requestAnimationFrame = () => 0;
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/reader.iife.min.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/editor.iife.min.js'), 'utf8'));
+
+  // 1. 段末按 1 次 Enter 留空行：不得空行翻倍
+  const ed1 = window.CunzaiMarkdownEditor.create(window.document.getElementById('h1'), {
+    initialMode: 'wysiwyg',
+    value: '第一段\n\n第二段',
+  });
+  ed1._tiptap.commands.setTextSelection(4); // 「第一段」末尾
+  ed1._tiptap.commands.splitBlock();
+  assert.equal(ed1.getValue(), '第一段\n\n\n第二段', '段末按一次回车应精确保留 1 个额外空行，不得翻倍');
+
+  // 2. 文末按 2 次 Enter 并输入「第三段」：不得吞空行
+  const ed2 = window.CunzaiMarkdownEditor.create(window.document.getElementById('h2'), {
+    initialMode: 'wysiwyg',
+    value: '第一段\n\n第二段',
+  });
+  const endPos2 = ed2._tiptap.state.doc.content.size - 1;
+  ed2._tiptap.commands.setTextSelection(endPos2);
+  ed2._tiptap.commands.splitBlock();
+  ed2._tiptap.commands.splitBlock();
+  ed2._tiptap.commands.insertContent('第三段');
+  assert.equal(ed2.getValue(), '第一段\n\n第二段\n\n\n第三段', '文末按两次回车续写应保留中间空行');
+
+  // 3. 在已有空行内输入「插入段」：不得与下一段合并为单换行
+  const ed3 = window.CunzaiMarkdownEditor.create(window.document.getElementById('h3'), {
+    initialMode: 'wysiwyg',
+    value: '第一段\n\n\n第二段',
+  });
+  const emptyNodePos = ed3._tiptap.state.doc.child(0).nodeSize + 1;
+  ed3._tiptap.commands.setTextSelection(emptyNodePos);
+  ed3._tiptap.commands.insertContent('插入段');
+  assert.equal(ed3.getValue(), '第一段\n\n插入段\n\n第二段', '空行内输入内容后必须输出标准双换行段落间隔');
+
+  // 4. 清空已有非空段落变成空行：不得沿用旧 rawTrail 导致多出一行空行
+  const ed4 = window.CunzaiMarkdownEditor.create(window.document.getElementById('h4'), {
+    initialMode: 'wysiwyg',
+    value: '第一段\n\n中间段\n\n第二段',
+  });
+  const midStart = ed4._tiptap.state.doc.child(0).nodeSize + 1;
+  const midEnd = midStart + ed4._tiptap.state.doc.child(1).content.size;
+  ed4._tiptap.commands.deleteRange({ from: midStart, to: midEnd });
+  assert.equal(ed4.getValue(), '第一段\n\n\n第二段', '将中间段落删空后应精确变为 1 个额外空行');
+
+  ed1.destroy();
+  ed2.destroy();
+  ed3.destroy();
+  ed4.destroy();
+});

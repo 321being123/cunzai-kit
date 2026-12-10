@@ -1431,11 +1431,17 @@ function tiptapDocToMarkdown(docJson, originalRawMarkdown, isDirty) {
     var untouched = hasAnchor && computeNodeContentHash(node) === attrs.cleanHash;
 
     var body = untouched ? attrs.rawSlice : serializeBlockNode(node);
-    var isIntentionalBlankPara = !hasAnchor && node.type === 'paragraph' && body === '';
-    var lead = hasAnchor ? (attrs.rawLead || '') : '';
-    var trail = hasAnchor
-      ? (attrs.rawTrail || '')
-      : (i < blocks.length - 1 ? (isIntentionalBlankPara ? '\n' : '\n\n') : '');
+    var isBlankPara = node.type === 'paragraph' && body === '';
+    var lead = untouched ? (attrs.rawLead || '') : '';
+    var trail;
+    if (untouched) {
+      trail = attrs.rawTrail || '';
+      if (i < blocks.length - 1 && !trail) {
+        trail = isBlankPara ? '\n' : '\n\n';
+      }
+    } else {
+      trail = i < blocks.length - 1 ? (isBlankPara ? '\n' : '\n\n') : '';
+    }
 
     // 若前一块尾部没换行且当前块前导也没换行，则补标准段落间隔
     if (i > 0 && parts.length) {

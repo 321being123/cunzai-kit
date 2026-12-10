@@ -847,10 +847,10 @@ function buildCustomExtensions(vendor, ctxOpts) {
           'callout', 'mathBlock', 'videoEmbed', 'footnoteDef', 'rawMarkdownBlock',
         ],
         attributes: {
-          rawSlice: { default: null, rendered: false },
-          rawLead: { default: null, rendered: false },
-          rawTrail: { default: null, rendered: false },
-          cleanHash: { default: null, rendered: false },
+          rawSlice: { default: null, rendered: false, keepOnSplit: false },
+          rawLead: { default: null, rendered: false, keepOnSplit: false },
+          rawTrail: { default: null, rendered: false, keepOnSplit: false },
+          cleanHash: { default: null, rendered: false, keepOnSplit: false },
         },
       }];
     },
