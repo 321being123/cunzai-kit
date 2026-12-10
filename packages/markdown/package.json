@@ -1,0 +1,60 @@
+{
+  "name": "cunzaimarkdown",
+  "version": "1.0.15",
+  "description": "Standalone zero-framework CSP-compliant dual-mode Markdown editor & safe reader (Tiptap Headless + lossless roundtrip + MathML KaTeX + sandboxed video embeds + auto-width tables)",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist/",
+    "types/",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/esm/editor.js"
+    },
+    "./core": {
+      "types": "./types/core.d.ts",
+      "import": "./dist/esm/core.js",
+      "require": "./dist/cjs/core.cjs"
+    },
+    "./reader": {
+      "types": "./types/reader.d.ts",
+      "import": "./dist/esm/reader.js"
+    },
+    "./editor": {
+      "types": "./types/editor.d.ts",
+      "import": "./dist/esm/editor.js"
+    },
+    "./katex": {
+      "types": "./types/katex.d.ts",
+      "import": "./dist/esm/katex.js"
+    },
+    "./react": {
+      "types": "./types/react.d.ts",
+      "import": "./dist/esm/react.js"
+    },
+    "./react-reader": {
+      "types": "./types/react-reader.d.ts",
+      "import": "./dist/esm/react-reader.js"
+    },
+    "./editor.css": "./dist/css/editor.css",
+    "./reader.css": "./dist/css/reader.css"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

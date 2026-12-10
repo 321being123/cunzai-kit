@@ -2,6 +2,7 @@
 import { marked } from 'marked';
 import createDOMPurify from 'dompurify';
 import { MdMedia } from '../core/media.js';
+import { layoutNativeHtmlTable } from '../../../table-layout/dist/esm/dom.js';
 
 function escapeHtml(str) {
   return String(str == null ? '' : str)
@@ -484,7 +485,7 @@ export function sanitizedMarkdown(md, opts = {}) {
   return '<pre>' + escapeHtml(text) + '</pre>';
 }
 
-// 宽表横滑增强
+// 宽表内容自适应最小行高列宽 + 横滑拖拽增强（零内联 HTML style，严格 CSP 合规）
 export function enhanceArticleTables(el) {
   if (!el || typeof document === 'undefined' || !el.querySelectorAll) return;
   const tables = el.querySelectorAll('table');
@@ -503,9 +504,29 @@ export function enhanceArticleTables(el) {
       if (!wrap.classList) return;
       wrap.classList.toggle('is-scrollable', wrap.scrollWidth > wrap.clientWidth + 1);
     };
-    syncScrollable();
+    const applyAutoWidth = (force) => {
+      if (!wrap.isConnected || !table.isConnected) return;
+      const cw = wrap.clientWidth || (el && el.clientWidth) || 0;
+      if (cw > 0) {
+        try {
+          layoutNativeHtmlTable(table, {
+            containerWidth: cw,
+            force: !!force,
+          });
+        } catch {}
+      }
+      syncScrollable();
+    };
+    applyAutoWidth(false);
     if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(syncScrollable);
+      requestAnimationFrame(() => applyAutoWidth(false));
+    }
+    if (typeof ResizeObserver !== 'undefined' && wrap.dataset && wrap.dataset.mdResizeBound !== '1') {
+      wrap.dataset.mdResizeBound = '1';
+      try {
+        const ro = new ResizeObserver(() => applyAutoWidth(false));
+        ro.observe(wrap);
+      } catch {}
     }
     if (wrap.dataset && wrap.dataset.mdDragBound === '1') return;
     if (wrap.dataset) wrap.dataset.mdDragBound = '1';

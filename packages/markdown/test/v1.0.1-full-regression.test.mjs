@@ -247,6 +247,6 @@ test('回归 5：演示页已移除顶部横幅 + 版本号严格遵循仅递增
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   assert.match(pkg.version, /^1\.0\.[1-9]\d*$/, '版本号应遵循仅递增最低补丁位（1.0.x）');
 
-  const agentsDoc = fs.readFileSync(path.join(ROOT, 'AGENTS.md'), 'utf8');
+  const agentsDoc = fs.readFileSync(path.resolve(ROOT, '..', '..', 'AGENTS.md'), 'utf8');
   assert.ok(agentsDoc.includes('版本号管理'), 'AGENTS.md 应固化版本号管理规则');
 });

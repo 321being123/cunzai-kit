@@ -15,6 +15,7 @@ import {
 } from '../core/colors.js';
 import { renderMarkdownSafe, printMarkdownArticle } from '../reader/index.js';
 import { defaultOpenModal, defaultPrompt, defaultNotify } from './default-modal.js';
+import { layoutNativeHtmlTable } from '../../../table-layout/dist/esm/dom.js';
 
 function escapeHtml(str) {
   return String(str == null ? '' : str)
@@ -78,6 +79,7 @@ export const SE_ICONS = {
   tblDelCol: svgIcon('<rect x="4" y="3" width="6" height="18" rx="1"/><path d="m14 9 6 6"/><path d="m20 9-6 6"/>'),
   tblHeaderRow: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" x2="21" y1="10" y2="10"/><line x1="8" x2="16" y1="7" y2="7"/>'),
   tblMergeSplit: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="M15 4v16"/><path d="M9 12h6"/>'),
+  tblAutoWidth: svgIcon('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 12h10"/><polyline points="10 9 7 12 10 15"/><polyline points="14 9 17 12 14 15"/>'),
   trash: svgIcon('<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>'),
   rotateCw: svgIcon('<rect x="3" y="11" width="10" height="10" rx="1.8"/><path d="M13 5a7 7 0 0 1 7 7"/><polyline points="17.5 10 20 12.5 22 9.5"/>'),
   crop: svgIcon('<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>'),
@@ -1832,6 +1834,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     '<div class="se-tbl-group">' +
       tblIconBtn('toggleHeaderRow', 'tblHeaderRow', '切换表头行') +
       tblIconBtn('mergeOrSplit', 'tblMergeSplit', '合并 / 拆分单元格') +
+      tblIconBtn('autoWidthTable', 'tblAutoWidth', '智能适配列宽') +
       tblIconBtn('deleteTable', 'trash', '删除表格', 'is-danger') +
     '</div>';
 
@@ -2113,6 +2116,140 @@ export function createMarkdownEditor(hostEl, options = {}) {
     isComposingNow: () => isComposing,
   });
 
+  // 托管编辑态表格 NodeView：colgroup 置于 contentDOM(tbody) 外，完全不干扰 ProseMirror 选区/IME/Markdown 往返
+  const editorTableReflowSet = new Set();
+  const AutoWidthTable = TiptapVendor.Table.extend({
+    addNodeView() {
+      return ({ node: initNode, editor }) => {
+        let currentNode = initNode;
+        let lastRowCount = initNode.childCount;
+        let lastColCount = initNode.firstChild ? initNode.firstChild.childCount : 0;
+        let dirtyLayout = false;
+        let rafToken = null;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'se-table-wrap';
+        const table = document.createElement('table');
+        const colgroup = document.createElement('colgroup');
+        colgroup.setAttribute('data-cz-auto-colgroup', 'true');
+        const tbody = document.createElement('tbody');
+        table.appendChild(colgroup);
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+
+        const isCursorInsideThisTable = () => {
+          try {
+            if (!editor || !editor.view || !editor.view.hasFocus()) return false;
+            const domAt = editor.view.domAtPos(editor.state.selection.from);
+            let n = domAt && domAt.node;
+            if (n && n.nodeType === 3) n = n.parentElement;
+            return !!(n && table.contains(n));
+          } catch {
+            return false;
+          }
+        };
+
+        const runReflow = (force) => {
+          rafToken = null;
+          if (destroyed || !wrap.isConnected || !table.isConnected) return;
+          if (!force && isComposing) {
+            dirtyLayout = true;
+            return;
+          }
+          const cw = wrap.clientWidth || (wysiwygMount && wysiwygMount.clientWidth) || 0;
+          if (cw <= 0) return;
+          try {
+            layoutNativeHtmlTable(table, {
+              containerWidth: cw,
+              targetColgroup: colgroup,
+              emptyCellMinWidth: 96,
+              force: !!force,
+            });
+            dirtyLayout = false;
+          } catch {}
+        };
+
+        const scheduleReflow = (force) => {
+          if (rafToken != null) return;
+          const raf = typeof requestAnimationFrame === 'function'
+            ? requestAnimationFrame
+            : (cb) => setTimeout(cb, 16);
+          rafToken = raf(() => runReflow(force));
+        };
+
+        const flushIfDirty = () => {
+          if (dirtyLayout && !isComposing && !isCursorInsideThisTable()) {
+            scheduleReflow(true);
+          }
+        };
+
+        const entry = { table, runReflow, flushIfDirty };
+        editorTableReflowSet.add(entry);
+        table.__seAutoWidthReflow = (force) => runReflow(force !== false);
+
+        let ro = null;
+        if (typeof ResizeObserver !== 'undefined') {
+          try {
+            ro = new ResizeObserver(() => {
+              if (!isComposing) scheduleReflow(false);
+            });
+            ro.observe(wrap);
+          } catch {}
+        }
+
+        // 挂载首帧立即计算一次最优列宽
+        scheduleReflow(true);
+
+        return {
+          dom: wrap,
+          contentDOM: tbody,
+          update(updatedNode) {
+            if (updatedNode.type !== currentNode.type) return false;
+            currentNode = updatedNode;
+            const nextRows = updatedNode.childCount;
+            const nextCols = updatedNode.firstChild ? updatedNode.firstChild.childCount : 0;
+            const structureChanged = nextRows !== lastRowCount || nextCols !== lastColCount;
+            lastRowCount = nextRows;
+            lastColCount = nextCols;
+
+            if (structureChanged) {
+              // 增删行/列或粘贴新结构：立即重算
+              scheduleReflow(true);
+            } else if (isComposing || isCursorInsideThisTable()) {
+              // 连续打字或 IME 组合期间冻结列宽防光标抖动，仅记脏待失焦/离表时整理
+              dirtyLayout = true;
+            } else {
+              scheduleReflow(false);
+            }
+            return true;
+          },
+          ignoreMutation(mutation) {
+            if (!mutation || !mutation.target) return false;
+            const target = mutation.target;
+            // colgroup / col / table / wrap 的样式与属性变更由本 NodeView 托管，ProseMirror 完全忽略
+            if (target === wrap || target === table || target === colgroup || (target.parentNode === colgroup)) {
+              return true;
+            }
+            if (mutation.type === 'attributes' && (mutation.attributeName === 'data-cz-wrap-th' || mutation.attributeName === 'data-cz-auto-width' || mutation.attributeName === 'data-cz-auto-regime')) {
+              return true;
+            }
+            return false;
+          },
+          destroy() {
+            editorTableReflowSet.delete(entry);
+            try { delete table.__seAutoWidthReflow; } catch {}
+            if (rafToken != null && typeof cancelAnimationFrame === 'function') {
+              cancelAnimationFrame(rafToken);
+            }
+            if (ro) {
+              try { ro.disconnect(); } catch {}
+            }
+          },
+        };
+      };
+    },
+  });
+
   const tiptap = new TiptapVendor.Editor({
     element: wysiwygMount,
     injectCSS: false,
@@ -2123,7 +2260,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
       }),
       TiptapVendor.TaskList,
       TiptapVendor.TaskItem.configure({ nested: true }),
-      TiptapVendor.Table.configure({ resizable: false }),
+      AutoWidthTable.configure({ resizable: false }),
       TiptapVendor.TableRow,
       TiptapVendor.TableHeader,
       TiptapVendor.TableCell,
@@ -2155,6 +2292,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     },
     onSelectionUpdate() {
       if (destroyed) return;
+      editorTableReflowSet.forEach((entry) => entry.flushIfDirty());
       syncHeadingTriggerUI();
       syncFontSizeTriggerUI();
       syncAlignTriggerUI();
@@ -2163,6 +2301,10 @@ export function createMarkdownEditor(hostEl, options = {}) {
       syncActiveMarksUI();
       updateContextualBars();
       updateSlashMenu();
+    },
+    onBlur() {
+      if (destroyed) return;
+      editorTableReflowSet.forEach((entry) => entry.flushIfDirty());
     },
     onTransaction() {
       if (destroyed) return;
@@ -4887,6 +5029,12 @@ export function createMarkdownEditor(hostEl, options = {}) {
     else if (act === 'colAlignRight') ch.setTableColumnAlign('right').run();
     else if (act === 'toggleHeaderRow') ch.toggleHeaderRow().run();
     else if (act === 'mergeOrSplit') ch.mergeOrSplit().run();
+    else if (act === 'autoWidthTable') {
+      const activeTbl = findActiveTableElement();
+      if (activeTbl && typeof activeTbl.__seAutoWidthReflow === 'function') {
+        activeTbl.__seAutoWidthReflow(true);
+      }
+    }
     else if (act === 'deleteTable') ch.deleteTable().run();
     else if (act === 'appendRowEnd') {
       selectTableBoundaryCell('lastRow');

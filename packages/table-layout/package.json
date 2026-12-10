@@ -1,0 +1,51 @@
+{
+  "name": "cunzai-table-layout",
+  "version": "1.0.0",
+  "description": "Zero-dependency content-adaptive minimal-height table column width algorithm with native HTML table, Ant Design 5 and React adapters",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist/",
+    "types/",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/esm/index.js"
+    },
+    "./core": {
+      "types": "./types/core.d.ts",
+      "import": "./dist/esm/core.js",
+      "require": "./dist/cjs/core.cjs"
+    },
+    "./dom": {
+      "types": "./types/dom.d.ts",
+      "import": "./dist/esm/dom.js"
+    },
+    "./antd": {
+      "types": "./types/antd.d.ts",
+      "import": "./dist/esm/antd.js"
+    },
+    "./react": {
+      "types": "./types/react.d.ts",
+      "import": "./dist/esm/react.js"
+    },
+    "./table.css": "./dist/css/table.css"
+  },
+  "peerDependencies": {
+    "react": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,14 @@
+/* cunzai-table-layout 通用自适应列宽基础样式（零业务耦合） */
+table[data-cz-auto-width="applied"] thead th[data-cz-wrap-th="true"],
+table[data-csb-auto-width="applied"] thead th[data-csb-wrap-th="true"],
+.ant-table-thead > tr > th[data-cz-wrap-th="true"],
+.ant-table-thead > tr > th[data-csb-wrap-th="true"] {
+  white-space: normal;
+  line-height: 1.35;
+}
+
+table[data-cz-auto-width="applied"] tbody td:not(.ant-table-cell-ellipsis),
+table[data-csb-auto-width="applied"] tbody td:not(.ant-table-cell-ellipsis) {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}

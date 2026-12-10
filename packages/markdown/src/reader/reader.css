@@ -206,19 +206,36 @@
 }
 .md-table-scroll.is-scrollable { cursor: grab; }
 .md-table-scroll.is-dragging { cursor: grabbing; user-select: none; }
-.md-table-scroll > table {
+.md-table-scroll > table:not([data-cz-auto-width="applied"]) {
   width: max-content;
   min-width: 100%;
   margin: 0;
 }
-.md-table-scroll > table th,
-.md-table-scroll > table td {
+.md-table-scroll > table:not([data-cz-auto-width="applied"]) th,
+.md-table-scroll > table:not([data-cz-auto-width="applied"]) td {
   min-width: 112px;
   max-width: 320px;
   white-space: normal;
   word-break: break-word;
 }
+.md-table-scroll > table[data-cz-auto-width="applied"] {
+  table-layout: fixed;
+  min-width: 100%;
+  margin: 0;
+}
+.md-table-scroll > table[data-cz-auto-width="applied"] th,
+.md-table-scroll > table[data-cz-auto-width="applied"] td {
+  min-width: 0;
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
 .md-table-scroll > table thead th { white-space: nowrap; }
+.md-table-scroll > table[data-cz-auto-width="applied"] thead th[data-cz-wrap-th="true"] {
+  white-space: normal;
+  line-height: 1.35;
+}
 
 /* 高亮、Callout、公式、脚注 */
 .md-mark {

@@ -10,7 +10,11 @@
     "allowJs": false
   },
   "include": [
-    "types/**/*.d.ts",
-    "test/types-check.ts"
+    "packages/markdown/types/**/*.d.ts",
+    "packages/markdown/test/types-check.ts",
+    "packages/table-layout/types/**/*.d.ts",
+    "packages/table-layout/test/types-check.ts",
+    "packages/table-layout/src/**/*.ts",
+    "packages/table-layout/src/**/*.tsx"
   ]
 }

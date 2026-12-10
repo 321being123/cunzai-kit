@@ -1,65 +1,22 @@
 {
-  "name": "cunzaimarkdown",
-  "version": "1.0.14",
-  "description": "Standalone zero-framework CSP-compliant dual-mode Markdown editor & safe reader (Tiptap Headless + lossless roundtrip + MathML KaTeX + sandboxed video embeds)",
+  "name": "cunzai-kit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cunzai shared zero-business-coupling frontend component library monorepo (cunzaimarkdown + cunzai-table-layout)",
   "license": "MIT",
   "type": "module",
-  "sideEffects": [
-    "**/*.css"
+  "workspaces": [
+    "packages/*"
   ],
-  "files": [
-    "dist/",
-    "types/",
-    "LICENSE",
-    "README.md"
-  ],
-  "exports": {
-    ".": {
-      "types": "./types/index.d.ts",
-      "import": "./dist/esm/editor.js"
-    },
-    "./core": {
-      "types": "./types/core.d.ts",
-      "import": "./dist/esm/core.js",
-      "require": "./dist/cjs/core.cjs"
-    },
-    "./reader": {
-      "types": "./types/reader.d.ts",
-      "import": "./dist/esm/reader.js"
-    },
-    "./editor": {
-      "types": "./types/editor.d.ts",
-      "import": "./dist/esm/editor.js"
-    },
-    "./katex": {
-      "types": "./types/katex.d.ts",
-      "import": "./dist/esm/katex.js"
-    },
-    "./react": {
-      "types": "./types/react.d.ts",
-      "import": "./dist/esm/react.js"
-    },
-    "./react-reader": {
-      "types": "./types/react-reader.d.ts",
-      "import": "./dist/esm/react-reader.js"
-    },
-    "./editor.css": "./dist/css/editor.css",
-    "./reader.css": "./dist/css/reader.css"
-  },
-  "peerDependencies": {
-    "react": ">=18.0.0"
-  },
-  "peerDependenciesMeta": {
-    "react": {
-      "optional": true
-    }
-  },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "pack:tarball": "npm.cmd pack",
+    "build:table": "node scripts/build.mjs table-layout",
+    "build:markdown": "node scripts/build.mjs markdown",
     "sync:site": "node scripts/sync.mjs site",
     "sync:csb": "node scripts/sync.mjs csb",
-    "test": "node --test test/*.test.mjs",
+    "test": "node --test packages/table-layout/test/*.test.mjs packages/markdown/test/*.test.mjs",
+    "test:table": "node --test packages/table-layout/test/*.test.mjs",
+    "test:markdown": "node --test packages/markdown/test/*.test.mjs",
     "check:types": "tsc --noEmit",
     "verify": "npm.cmd run build && npm.cmd run check:types && npm.cmd run test"
   },

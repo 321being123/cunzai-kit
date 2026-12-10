@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>拆书帮 · 全局表格内容自适应最小行高列宽算法 · 交互演示</title>
+  <style>
+    :root {
+      --csb-bg-canvas: #FDFBF7;
+      --csb-bg-surface: #FFFFFF;
+      --csb-bg-subtle: #F8F3E9;
+      --csb-brand-primary: #A5342A;
+      --csb-brand-soft: #FBF1EE;
+      --csb-brand-border: #EAD1CA;
+      --csb-text-primary: #2A2320;
+      --csb-text-body: #3F3530;
+      --csb-text-secondary: #74685E;
+      --csb-border-base: #E7DDCD;
+      --csb-border-subtle: #EFE8DC;
+      --csb-success: #15803D;
+      --csb-success-soft: #F0FDF4;
+      --csb-success-border: #BBF7D0;
+      --csb-processing: #1D4ED8;
+      --csb-processing-soft: #EFF6FF;
+      --csb-processing-border: #BFDBFE;
+      --csb-warning: #B45309;
+      --csb-warning-soft: #FFFBEB;
+      --csb-warning-border: #FDE68A;
+      --csb-danger: #B91C1C;
+      --csb-danger-soft: #FEF2F2;
+      --csb-danger-border: #FECACA;
+      --csb-neutral: #475569;
+      --csb-neutral-soft: #F1F5F9;
+      --csb-neutral-border: #E2E8F0;
+      --csb-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+      --csb-font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--csb-bg-canvas);
+      color: var(--csb-text-body);
+      font-family: var(--csb-font-sans);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .page {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 20px 56px;
+    }
+
+    .header-card {
+      background: var(--csb-bg-surface);
+      border: 1px solid var(--csb-border-base);
+      border-radius: 8px;
+      padding: 20px 24px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--csb-text-primary);
+      line-height: 1.35;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--csb-text-secondary);
+      font-size: 13.5px;
+    }
+
+    .controls-card {
+      background: var(--csb-bg-surface);
+      border: 1px solid var(--csb-border-base);
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .control-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 10px;
+    }
+
+    .control-label {
+      font-weight: 600;
+      color: var(--csb-text-primary);
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+
+    .pill {
+      border: 1px solid var(--csb-border-base);
+      background: var(--csb-bg-surface);
+      color: var(--csb-text-body);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .pill:hover {
+      border-color: var(--csb-brand-border);
+      background: var(--csb-brand-soft);
+      color: var(--csb-brand-primary);
+    }
+
+    .pill.active {
+      background: var(--csb-brand-primary);
+      border-color: var(--csb-brand-primary);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 240px;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--csb-brand-primary);
+      cursor: pointer;
+    }
+
+    .width-readout {
+      font-family: var(--csb-font-mono);
+      font-weight: 600;
+      color: var(--csb-brand-primary);
+      background: var(--csb-brand-soft);
+      border: 1px solid var(--csb-brand-border);
+      border-radius: 6px;
+      padding: 2px 10px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .metric-card {
+      background: var(--csb-bg-surface);
+      border: 1px solid var(--csb-border-base);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+
+    .metric-title {
+      font-size: 12px;
+      color: var(--csb-text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .metric-val {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--csb-text-primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.25;
+    }
+
+    .metric-val.good { color: var(--csb-success); }
+    .metric-val.brand { color: var(--csb-brand-primary); }
+    .metric-sub {
+      font-size: 12px;
+      color: var(--csb-text-secondary);
+      margin-top: 3px;
+    }
+
+    .panel {
+      background: var(--csb-bg-surface);
+      border: 1px solid var(--csb-border-base);
+      border-radius: 8px;
+      padding: 16px 20px 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .panel-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--csb-text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-desc {
+      font-size: 12.5px;
+      color: var(--csb-text-secondary);
+    }
+
+    .viewport-frame {
+      border: 2px dashed var(--csb-brand-border);
+      border-radius: 8px;
+      background: #fff;
+      overflow-x: auto;
+      transition: width 0.08s ease-out;
+      max-width: 100%;
+    }
+
+    .viewport-frame.legacy {
+      border-color: #CBD5E1;
+    }
+
+    table.demo-table {
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--csb-text-body);
+    }
+
+    table.demo-table th {
+      background: var(--csb-bg-subtle);
+      color: var(--csb-text-secondary);
+      font-weight: 600;
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--csb-border-base);
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+
+    table.demo-table th[data-wrap-th="true"] {
+      white-space: normal;
+      line-height: 1.35;
+    }
+
+    table.demo-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--csb-border-subtle);
+      vertical-align: top;
+      overflow-wrap: break-word;
+      word-break: break-word;
+    }
+
+    table.demo-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .col-meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      font-size: 12px;
+    }
+
+    .col-meta-chip {
+      background: var(--csb-bg-subtle);
+      border: 1px solid var(--csb-border-base);
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-family: var(--csb-font-mono);
+      color: var(--csb-text-primary);
+    }
+
+    .col-meta-chip span.kind {
+      color: var(--csb-brand-primary);
+      font-family: var(--csb-font-sans);
+      margin-left: 4px;
+    }
+
+    /* 业务组件还原 */
+    .csb-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 20px;
+      white-space: nowrap;
+      border: 1px solid var(--csb-neutral-border);
+      background: var(--csb-neutral-soft);
+      color: var(--csb-neutral);
+    }
+    .csb-badge.success { background: var(--csb-success-soft); color: var(--csb-success); border-color: var(--csb-success-border); }
+    .csb-badge.processing { background: var(--csb-processing-soft); color: var(--csb-processing); border-color: var(--csb-processing-border); }
+    .csb-badge.warning { background: var(--csb-warning-soft); color: var(--csb-warning); border-color: var(--csb-warning-border); }
+    .csb-badge.danger { background: var(--csb-danger-soft); color: var(--csb-danger); border-color: var(--csb-danger-border); }
+    .csb-badge.brand { background: var(--csb-brand-soft); color: var(--csb-brand-primary); border-color: var(--csb-brand-border); }
+
+    .csb-num { font-variant-numeric: tabular-nums; }
+    .csb-nowrap { white-space: nowrap; word-break: keep-all; }
+    .csb-mono { font-family: var(--csb-font-mono); font-size: 12px; color: var(--csb-text-secondary); }
+    .csb-title-link { color: #8C3A2E; font-weight: 500; cursor: pointer; }
+    .csb-btn-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+    .csb-btn-group.wrap { flex-wrap: wrap; }
+    .csb-btn {
+      border: 1px solid var(--csb-border-base);
+      background: #fff;
+      color: var(--csb-text-body);
+      border-radius: 5px;
+      padding: 2px 9px;
+      font-size: 12.5px;
+      line-height: 20px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .csb-btn.danger { color: var(--csb-danger); border-color: var(--csb-danger-border); }
+    .csb-divider { display: inline-block; width: 1px; height: 14px; background: var(--csb-border-base); margin: 0 2px; }
+    .csb-tags-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
+    .csb-cell-editable {
+      outline: none;
+      border-radius: 3px;
+    }
+    .csb-cell-editable:focus {
+      background: #FFFBEB;
+      box-shadow: 0 0 0 2px #FDE68A;
+    }
+
+    .tip-note {
+      font-size: 12.5px;
+      color: var(--csb-text-secondary);
+      background: var(--csb-bg-subtle);
+      border-left: 3px solid var(--csb-brand-primary);
+      padding: 8px 12px;
+      border-radius: 0 6px 6px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="header-card">
+      <h1>全局表格内容自适应最小行高列宽算法 · 实时交互演示</h1>
+      <p class="subtitle">
+        直接运行与仓库 <code>frontend/src/utils/tableAutoColumnWidth.ts</code> 同源的 6 阶段核心算法（Canvas 2D 字体测量 + L4 临界路径行高凸松弛 + 离散跨行松弛精调 + 两级盈余美观分配）。支持切换场景、拖动容器宽度、直接点击单元格改字实时观察列宽与行高变化。
+      </p>
+    </div>
+
+    <div class="controls-card">
+      <div class="control-row">
+        <span class="control-label">演示场景：</span>
+        <div id="scenario-tabs" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+      </div>
+
+      <div class="control-row">
+        <span class="control-label">容器宽度：</span>
+        <div class="slider-wrap">
+          <input id="width-slider" type="range" min="360" max="1120" step="10" value="960" />
+          <span id="width-readout" class="width-readout">960 px</span>
+        </div>
+        <button class="pill" data-preset="375">手机 375px</button>
+        <button class="pill" data-preset="680">窄屏 680px</button>
+        <button class="pill" data-preset="820">中等 820px</button>
+        <button class="pill" data-preset="960">标准桌面 960px</button>
+        <button class="pill" data-preset="1080">宽屏 1080px</button>
+      </div>
+
+      <div class="tip-note">
+        <strong>互动提示：</strong>你可以直接点击下方任意【新版算法表格】中的正文单元格进行编辑改字（加长或删短内容），失焦或回车后会立即重算全表最优列宽！
+      </div>
+    </div>
+
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-title">旧版表格实测总高度（均分 / 硬编码列宽）</div>
+        <div id="m-legacy-h" class="metric-val">-</div>
+        <div class="metric-sub">经典痛点：短列空大片，长列被挤扁频繁换行</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-title">新版自适应算法实测总高度</div>
+        <div id="m-new-h" class="metric-val good">-</div>
+        <div id="m-saved" class="metric-sub">-</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-title">当前命中布局模式（Regime）</div>
+        <div id="m-regime" class="metric-val brand">-</div>
+        <div id="m-scroll" class="metric-sub">-</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-title">算法单次计算耗时</div>
+        <div id="m-time" class="metric-val">-</div>
+        <div class="metric-sub">纯计算 + Canvas 文本度量（零 DOM 回流）</div>
+      </div>
+    </div>
+
+    <!-- 新版自适应算法 -->
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <span>新版 · 全局内容自适应最小行高算法</span>
+          <span id="new-regime-badge" class="csb-badge success">optimal-fit</span>
+        </div>
+        <span id="new-summary" class="panel-desc"></span>
+      </div>
+      <div id="new-viewport" class="viewport-frame"></div>
+      <div id="col-meta-bar" class="col-meta-bar"></div>
+    </div>
+
+    <!-- 旧版对比 -->
+    <div class="panel">
+      <div class="panel-head">
+        <div class="panel-title">
+          <span>旧版对比 · 传统均分 / 静态硬编码列宽</span>
+          <span class="csb-badge danger">对照基线</span>
+        </div>
+        <span id="legacy-summary" class="panel-desc">相同数据与相同容器宽度下的传统表格表现</span>
+      </div>
+      <div id="legacy-viewport" class="viewport-frame legacy"></div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 与 frontend/src/utils/tableAutoColumnWidth.ts 完全同源的核心算法
+    // =========================================================================
+    const canvas = document.createElement('canvas');
+    const ctx2d = canvas.getContext('2d');
+    const textCache = new Map();
+
+    function measureTextPx(text, font = '400 14px Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif') {
+      if (!text) return 0;
+      const cleaned = String(text).replace(/\s+/g, ' ');
+      const key = font + '|' + cleaned;
+      if (textCache.has(key)) return textCache.get(key);
+      ctx2d.font = font;
+      const w = ctx2d.measureText(cleaned).width;
+      textCache.set(key, w);
+      return w;
+    }
+
+    function percentileSorted(sorted, p) {
+      if (!sorted.length) return 0;
+      if (sorted.length === 1) return sorted[0];
+      const idx = (p / 100) * (sorted.length - 1);
+      const lo = Math.floor(idx), hi = Math.ceil(idx);
+      return lo === hi ? sorted[lo] : sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+    }
+
+    function estimateCellContinuousLines(cell, contentWidth, kind) {
+      if (kind === 'ellipsis' || kind === 'chrome') return 1;
+      const u = Math.max(16, contentWidth);
+      if (!cell.lineWidths.length) return Math.max(1, cell.baseLines || 1);
+      let lines = 0;
+      for (const lw of cell.lineWidths) lines += lw > u ? lw / u : 1;
+      return Math.max(cell.baseLines || 1, lines);
+    }
+
+    function estimateCellDiscreteLines(cell, contentWidth, kind) {
+      if (kind === 'ellipsis' || kind === 'chrome') return 1;
+      const u = Math.max(16, contentWidth);
+      if (!cell.lineWidths.length) return Math.max(1, cell.baseLines || 1);
+      let lines = 0;
+      for (const lw of cell.lineWidths) lines += lw > u + 1 ? Math.ceil(lw / u) : 1;
+      return Math.max(cell.baseLines || 1, lines);
+    }
+
+    function computeTotalDiscreteRowLines(profiles, widths, safetyBuffer) {
+      const rowCount = Math.max(0, ...profiles.map(p => p.cells.length));
+      if (!rowCount) return 0;
+      let total = 0;
+      for (let r = 0; r < rowCount; r++) {
+        let rowMax = 1;
+        for (let c = 0; c < profiles.length; c++) {
+          const p = profiles[c];
+          const cell = p.cells[r];
+          if (!cell) continue;
+          const lines = estimateCellDiscreteLines(cell, widths[c] - p.padding - safetyBuffer, p.kind);
+          if (lines > rowMax) rowMax = lines;
+        }
+        total += rowMax;
+      }
+      return total;
+    }
+
+    function waterFillByWeights(widths, caps, weights, budget) {
+      let remaining = budget;
+      for (let pass = 0; pass < widths.length + 2 && remaining > 0.5; pass++) {
+        let sumW = 0;
+        for (let i = 0; i < widths.length; i++) {
+          if (weights[i] > 0 && widths[i] < caps[i] - 0.1) sumW += weights[i];
+        }
+        if (sumW <= 0) break;
+        let used = 0;
+        for (let i = 0; i < widths.length; i++) {
+          if (weights[i] <= 0 || widths[i] >= caps[i] - 0.1) continue;
+          const add = Math.min((remaining * weights[i]) / sumW, caps[i] - widths[i]);
+          widths[i] += add;
+          used += add;
+        }
+        remaining -= used;
+        if (used < 0.05) break;
+      }
+      return Math.max(0, remaining);
+    }
+
+    function computeOptimalTableColumnWidths(columns, options) {
+      const containerWidth = Math.max(0, Math.round(options.containerWidth || 0));
+      const safetyBuffer = 8;
+      const lpExponent = 4;
+      const outlierFactor = 2.2;
+      const maxSingleLineHeaderMin = 180;
+      const isNarrow = containerWidth > 0 && containerWidth < 640;
+      const maxAutoColumnWidth = isNarrow ? 260 : 380;
+      const minReadableTextWidth = isNarrow ? 104 : 118;
+
+      const profiles = columns.map((col) => {
+        const padding = col.horizontalPadding ?? 24;
+        const headerFullWidth = Math.ceil(Math.max(0, col.headerContentWidth) + padding + safetyBuffer);
+        if (col.kind === 'chrome' || (col.fixedWidth && col.fixedWidth > 0)) {
+          const lockedW = Math.ceil(col.fixedWidth ?? Math.max(36, headerFullWidth));
+          return {
+            index: col.index, kind: col.kind, padding, headerFullWidth,
+            headerFloor: lockedW, minFloor: lockedW, naturalMax: lockedW,
+            typicalMax: lockedW, hardMax: lockedW, locked: true, cells: col.cells
+          };
+        }
+        const headerFloor = headerFullWidth <= maxSingleLineHeaderMin
+          ? headerFullWidth
+          : Math.max(96, Math.min(headerFullWidth, Math.round(maxSingleLineHeaderMin * 0.72)));
+
+        const cellMaxList = [];
+        let maxCellContent = 0, maxAtomicContent = 0;
+        for (const cell of col.cells) {
+          const single = Math.max(cell.atomicMinWidth || 0, ...(cell.lineWidths.length ? cell.lineWidths : [0]));
+          if (single > 0) cellMaxList.push(single);
+          if (single > maxCellContent) maxCellContent = single;
+          if ((cell.atomicMinWidth || 0) > maxAtomicContent) maxAtomicContent = cell.atomicMinWidth || 0;
+        }
+        const naturalMax = Math.ceil(Math.max(headerFullWidth, maxCellContent + padding + safetyBuffer, 48));
+        let typicalMax = naturalMax;
+        if (cellMaxList.length >= 5) {
+          cellMaxList.sort((a, b) => a - b);
+          const p85 = percentileSorted(cellMaxList, 85);
+          if (p85 > 0 && maxCellContent > p85 * outlierFactor && maxCellContent > 260) {
+            typicalMax = Math.ceil(Math.max(headerFullWidth, p85 * 1.2 + padding + safetyBuffer));
+          }
+        }
+        const atomicOuter = maxAtomicContent > 0 ? Math.ceil(maxAtomicContent + padding + safetyBuffer) : 0;
+        const clampedAtomic = col.kind === 'action' ? Math.min(atomicOuter, 440)
+          : col.kind === 'nowrap' ? Math.min(atomicOuter, 320) : Math.min(atomicOuter, 220);
+
+        let minFloor;
+        if (col.kind === 'compact') minFloor = Math.min(naturalMax, Math.max(headerFloor, clampedAtomic, 56));
+        else if (col.kind === 'nowrap') minFloor = Math.min(naturalMax, Math.max(headerFloor, clampedAtomic, 72));
+        else if (col.kind === 'action') minFloor = naturalMax <= 168 ? naturalMax : Math.min(naturalMax, Math.max(headerFloor, clampedAtomic, 84));
+        else if (col.kind === 'ellipsis') minFloor = Math.min(naturalMax, Math.max(headerFloor, 96));
+        else {
+          if (naturalMax <= 140) minFloor = Math.max(headerFloor, Math.min(naturalMax, Math.max(clampedAtomic, naturalMax)));
+          else {
+            const longFloor = naturalMax > 260 ? Math.round(minReadableTextWidth * 1.22) : minReadableTextWidth;
+            minFloor = Math.min(naturalMax, Math.max(headerFloor, clampedAtomic, longFloor));
+          }
+        }
+        return {
+          index: col.index, kind: col.kind, padding, headerFullWidth, headerFloor,
+          minFloor, naturalMax: Math.max(minFloor, naturalMax),
+          typicalMax: Math.max(minFloor, Math.min(naturalMax, typicalMax)),
+          hardMax: Infinity, locked: false, cells: col.cells
+        };
+      });
+
+      const rowCount = Math.max(0, ...profiles.map(p => p.cells.length));
+      const sumMin = profiles.reduce((s, p) => s + p.minFloor, 0);
+      const sumNatural = profiles.reduce((s, p) => s + p.naturalMax, 0);
+
+      function distributeSurplus(widths, surplus) {
+        let rem = surplus;
+        if (rem <= 0.5) return;
+        const nonChrome = profiles.filter(p => !p.locked && p.kind !== 'chrome').length;
+        if (!nonChrome) return;
+        const softCaps = profiles.map((p, i) => {
+          if (p.locked || p.kind === 'chrome') return widths[i];
+          const b = widths[i];
+          if (p.kind === 'compact') return Math.min(b + (nonChrome <= 4 ? 72 : 48), Math.max(b * 1.45, 108));
+          if (p.kind === 'action') return Math.min(b + (nonChrome <= 4 ? 64 : 44), Math.max(b * 1.35, 136));
+          if (p.kind === 'nowrap') return Math.min(b + (nonChrome <= 4 ? 88 : 64), Math.max(b * 1.45, 210));
+          return Infinity;
+        });
+        const w1 = profiles.map((p, i) => {
+          if (p.locked || p.kind === 'chrome') return 0;
+          const b = Math.max(widths[i], 64);
+          if (p.kind === 'compact') return 0.22;
+          if (p.kind === 'action') return 0.18;
+          if (p.kind === 'nowrap') return 0.36;
+          return 0.45 + 0.55 * Math.pow(b / 150, 0.6);
+        });
+        rem = waterFillByWeights(widths, softCaps, w1, rem);
+        if (rem > 0.5) {
+          const w2 = profiles.map((p, i) => {
+            if (p.locked || p.kind === 'chrome') return 0;
+            const bf = Math.pow(Math.max(widths[i], 64) / 100, 0.5);
+            return (p.kind === 'action' ? 0.55 : p.kind === 'compact' ? 0.7 : 1.0) * bf;
+          });
+          waterFillByWeights(widths, profiles.map(() => Infinity), w2, rem);
+        }
+      }
+
+      function allocateBudget(widths, upperBounds, budget) {
+        let rem = budget;
+        const colCount = profiles.length;
+        const rowHeights = new Float64Array(colCount);
+        for (let step = 0; step < 220 && rem > 0.5; step++) {
+          const grads = new Float64Array(colCount);
+          let bestCol = -1, bestGrad = 0;
+          for (let r = 0; r < rowCount; r++) {
+            let sumPow = 0;
+            for (let c = 0; c < colCount; c++) {
+              const p = profiles[c], cell = p.cells[r];
+              const h = cell ? estimateCellContinuousLines(cell, widths[c] - p.padding - safetyBuffer, p.kind) : 1;
+              rowHeights[c] = h;
+              sumPow += Math.pow(h, lpExponent);
+            }
+            if (sumPow <= colCount + 1e-6) continue;
+            const lpNorm = Math.pow(sumPow, 1 / lpExponent);
+            const normPow = Math.pow(lpNorm, lpExponent - 1);
+            for (let c = 0; c < colCount; c++) {
+              const p = profiles[c];
+              if (p.locked || p.kind === 'ellipsis' || widths[c] >= upperBounds[c] - 0.1) continue;
+              const cell = p.cells[r];
+              if (!cell) continue;
+              const u = Math.max(16, widths[c] - p.padding - safetyBuffer);
+              let dhdu = 0;
+              for (const lw of cell.lineWidths) if (lw > u) dhdu += lw / (u * u);
+              if (dhdu > 0) grads[c] += (Math.pow(rowHeights[c], lpExponent - 1) / normPow) * dhdu;
+            }
+          }
+          for (let c = 0; c < colCount; c++) {
+            if (grads[c] > bestGrad && widths[c] < upperBounds[c] - 0.1) {
+              bestGrad = grads[c]; bestCol = c;
+            }
+          }
+          if (bestCol === -1 || bestGrad <= 1e-9) break;
+          const delta = Math.min(rem, upperBounds[bestCol] - widths[bestCol], Math.max(2, Math.min(10, Math.ceil(rem / 48))));
+          widths[bestCol] += delta;
+          rem -= delta;
+        }
+        return Math.max(0, rem);
+      }
+
+      let regime, widths, targetTotal;
+      if (rowCount === 0) {
+        regime = 'empty';
+        widths = profiles.map(p => p.headerFullWidth);
+        const sumH = widths.reduce((a, b) => a + b, 0);
+        targetTotal = Math.max(containerWidth, sumH);
+        if (targetTotal > sumH) distributeSurplus(widths, targetTotal - sumH);
+      } else if (containerWidth > 0 && sumNatural <= containerWidth) {
+        regime = 'spacious';
+        widths = profiles.map(p => p.naturalMax);
+        targetTotal = containerWidth;
+        distributeSurplus(widths, targetTotal - sumNatural);
+      } else if (containerWidth > 0 && sumMin <= containerWidth) {
+        regime = 'optimal-fit';
+        widths = profiles.map(p => p.minFloor);
+        targetTotal = containerWidth;
+        const left = allocateBudget(widths, profiles.map(p => p.naturalMax), targetTotal - sumMin);
+        if (left > 0.5) distributeSurplus(widths, left);
+      } else {
+        regime = 'overflow-scroll';
+        widths = profiles.map(p => p.minFloor);
+        const caps = profiles.map(p => {
+          if (p.locked) return p.minFloor;
+          if (p.kind === 'action') return Math.min(p.naturalMax, Math.max(p.minFloor, 440));
+          if (p.kind === 'compact' || p.kind === 'nowrap') return Math.min(p.naturalMax, Math.max(p.minFloor, 320));
+          return Math.min(p.naturalMax, Math.max(p.minFloor, Math.min(p.typicalMax, maxAutoColumnWidth)));
+        });
+        const sumCaps = caps.reduce((a, b) => a + b, 0);
+        const extra = Math.min(sumCaps - sumMin, Math.max(220, Math.round(containerWidth * 0.45)));
+        targetTotal = Math.max(containerWidth, sumMin + Math.max(0, extra));
+        const left = allocateBudget(widths, caps, targetTotal - sumMin);
+        if (left > 0.5) distributeSurplus(widths, left);
+      }
+
+      const rounded = widths.map(w => Math.max(1, Math.round(w)));
+      let diff = Math.round(targetTotal) - rounded.reduce((a, b) => a + b, 0);
+      const order = profiles.map((p, idx) => ({ idx, pri: p.locked ? -1 : p.kind === 'text' ? 2 : 1, w: rounded[idx] }))
+        .filter(x => x.pri >= 0).sort((a, b) => b.pri - a.pri || b.w - a.w);
+      let cursor = 0, guard = 0;
+      while (diff !== 0 && order.length && guard < 200) {
+        guard++;
+        const idx = order[cursor++ % order.length].idx;
+        const step = diff > 0 ? 1 : -1;
+        if (step < 0 && rounded[idx] <= Math.max(32, profiles[idx].minFloor)) continue;
+        rounded[idx] += step;
+        diff -= step;
+      }
+
+      const totalWidth = rounded.reduce((a, b) => a + b, 0);
+      const wrapHeaders = profiles.filter((p, i) => !p.locked && rounded[i] < p.headerFullWidth - 1).map(p => p.index);
+      return {
+        widths: rounded,
+        totalWidth,
+        needsHorizontalScroll: containerWidth > 0 && totalWidth > containerWidth + 1,
+        regime,
+        estimatedTotalRowLines: computeTotalDiscreteRowLines(profiles, rounded, safetyBuffer),
+        wrapHeaderColumnIndices: wrapHeaders,
+        profiles
+      };
+    }
+
+    // =========================================================================
+    // 2. 七大典型演示场景（还原拆书帮真实业务数据形态）
+    // =========================================================================
+    const SCENARIOS = [
+      {
+        id: 'feedback',
+        label: '🔥 痛点对比：混合长短列 7 列表',
+        defaultWidth: 960,
+        legacyWidths: [110, 120, 190, 160, 150, 140, 90],
+        columns: [
+          { title: '编号', kind: 'compact', key: 'id' },
+          { title: '类型', kind: 'compact', key: 'type', badge: true },
+          { title: '标题与来源页面', kind: 'text', key: 'title', subKey: 'path', editable: true },
+          { title: '提交人与分舵上下文', kind: 'text', key: 'author', subKey: 'rudder' },
+          { title: '状态', kind: 'compact', key: 'status', badge: true },
+          { title: '提交时间', kind: 'nowrap', key: 'time' },
+          { title: '操作', kind: 'action', key: 'action', buttons: ['处理'] },
+        ],
+        rows: [
+          { id: '132', type: '缺陷|danger', title: '表格经常出现列被挤压导致行内容反复换行，整行高度非常高，但是别的列空空的', path: '/hq/feedback', author: '张明', rudder: '北京朝阳分舵 · 舵主', status: '待处理|processing', time: '2026-12-09 18:30' },
+          { id: '131', type: '需求|processing', title: '希望实现全站表格行宽自动按内容计算，兼顾内容少、列数少和内容多时的行高最小化', path: '/branch/members', author: '李芳', rudder: '上海徐汇分舵 · 教育长老', status: '处理中|warning', time: '2026-12-09 16:12' },
+          { id: '130', type: '需求|processing', title: '广场公开文章新增点赞按钮与内容指标看板统计（一期灰度）', path: '/kb/plaza', author: '王强', rudder: '深圳南山分舵 · 会员', status: '已上线|success', time: '2026-12-08 21:05' },
+          { id: '129', type: '优化|brand', title: '移动端查看长表格时取消固定右列粘滞遮挡，改为容器内平滑横滑浏览', path: '/hq/rudders', author: '赵雪', rudder: '杭州西湖分舵 · 副舵主', status: '已验收|success', time: '2026-12-07 11:40' },
+        ],
+      },
+      {
+        id: 'few-short',
+        label: '✨ 内容都少 & 列数少（3 列）',
+        defaultWidth: 960,
+        legacyWidths: [320, 320, 320],
+        columns: [
+          { title: 'ID', kind: 'compact', key: 'id' },
+          { title: '分舵名称', kind: 'text', key: 'name', editable: true },
+          { title: '操作', kind: 'action', key: 'action', buttons: ['编辑', '详情'] },
+        ],
+        rows: [
+          { id: '12', name: '北京朝阳分舵' },
+          { id: '18', name: '上海徐汇分舵' },
+          { id: '25', name: '成都高新分舵' },
+        ],
+      },
+      {
+        id: 'all-compact',
+        label: '✨ 全短紧凑列（3 列均衡）',
+        defaultWidth: 900,
+        legacyWidths: [100, 120, 680],
+        columns: [
+          { title: '编号', kind: 'compact', key: 'id' },
+          { title: '成立日期', kind: 'nowrap', key: 'date' },
+          { title: '状态', kind: 'compact', key: 'status', badge: true },
+        ],
+        rows: [
+          { id: '01', date: '2021-05-12', status: '启用中|success' },
+          { id: '02', date: '2022-08-20', status: '启用中|success' },
+          { id: '03', date: '2023-11-03', status: '筹备中|warning' },
+        ],
+      },
+      {
+        id: 'dual-bottleneck',
+        label: '⚖️ 双列并列瓶颈（L4 防死锁）',
+        defaultWidth: 820,
+        legacyWidths: [140, 220, 220, 240],
+        columns: [
+          { title: '级别', kind: 'compact', key: 'level', badge: true },
+          { title: '拆解核心便签（I 环节要点）', kind: 'text', key: 'noteI', editable: true },
+          { title: '落地行动计划（A2 场景承诺）', kind: 'text', key: 'noteA2', editable: true },
+          { title: '评审状态', kind: 'compact', key: 'status', badge: true },
+        ],
+        rows: [
+          { level: 'TF2-4|processing', noteI: '用自己的语言重述非暴力沟通四要素：观察事实、表达感受、明确需要、提出具体请求', noteA2: '下周三例会与研发同学同步排期冲突时，先陈述延迟事实与担忧，再共同约定新交付节点', status: '通过|success' },
+          { level: 'TF3-3|warning', noteI: '拆解《思考，快与慢》中系统1直觉偏误的触发条件，并结合现场案例说明防偏清单用法', noteA2: '在周五分舵季度复盘前用事前验尸法列出 3 个最可能导致招新滑坡的风险点并设预警值', status: '待评审|processing' },
+        ],
+      },
+      {
+        id: 'outlier',
+        label: '🛡️ 高频长文 vs 单条 500 字离群值',
+        defaultWidth: 860,
+        legacyWidths: [80, 180, 480, 120],
+        columns: [
+          { title: '序号', kind: 'compact', key: 'idx' },
+          { title: '拆书活动主题（高频长文）', kind: 'text', key: 'topic', editable: true },
+          { title: '备注（仅第 1 行超长离群）', kind: 'text', key: 'remark', editable: true },
+          { title: '日期', kind: 'nowrap', key: 'date' },
+        ],
+        rows: [
+          { idx: '1', topic: '2026春季北京朝阳分舵《高效能人士的七个习惯》进阶练级场', remark: '这是一条非常罕见的超长异常历史导入备注：包含原始小鹅通订单流水号、跨分舵嘉宾联席致辞安排、现场投影转接头与茶歇物资清单以及会后照片墙归档负责人联络方式等大量一次性附注说明。', date: '2026-12-09' },
+          { idx: '2', topic: '2026春季北京朝阳分舵《非暴力沟通》职场专题拆书课', remark: '正常', date: '2026-12-08' },
+          { idx: '3', topic: '2026春季上海徐汇分舵《原则》决策思维实战共创营', remark: '无', date: '2026-12-07' },
+          { idx: '4', topic: '2026春季深圳南山分舵《刻意练习》一二级拆书家带教场', remark: '正常', date: '2026-12-06' },
+          { idx: '5', topic: '2026春季杭州西湖分舵《金字塔原理》结构化表达工作坊', remark: '无', date: '2026-12-05' },
+          { idx: '6', topic: '2026春季成都高新分舵《认知觉醒》新手 RIA 入门体验场', remark: '正常', date: '2026-12-04' },
+        ],
+      },
+      {
+        id: 'tags-actions',
+        label: '🏷️ 多标签折行 + 固定右 3 按钮操作列',
+        defaultWidth: 960,
+        legacyWidths: [80, 140, 260, 260, 220],
+        columns: [
+          { title: 'ID', kind: 'compact', key: 'id' },
+          { title: '分舵名称', kind: 'text', key: 'name' },
+          { title: '已授权评审员（多标签折行）', kind: 'text', key: 'tags', tags: true },
+          { title: '分舵简介', kind: 'text', key: 'desc', editable: true },
+          { title: '操作', kind: 'action', key: 'action', buttons: ['班子任免', '编辑', '|', '删除分舵'] },
+        ],
+        rows: [
+          { id: '101', name: '北京朝阳分舵', tags: ['张三', '李四', '王五', '赵六', '钱七', '孙八', '周九', '吴十'], desc: '华北区核心示范分舵，每周固定举办 2 场线下练级场与 1 场主题拆书课' },
+          { id: '102', name: '上海徐汇分舵', tags: ['陈一', '林二', '黄三', '郑四', '何五'], desc: '华东区标杆分舵，聚焦职场进阶与亲子沟通双主题拆书活动' },
+        ],
+      },
+      {
+        id: 'wide-mobile',
+        label: '📱 9 列宽表 / 375px 手机窄屏横滑',
+        defaultWidth: 375,
+        legacyWidths: [42, 42, 42, 42, 42, 42, 42, 42, 39],
+        columns: [
+          { title: 'ID', kind: 'compact', key: 'id' },
+          { title: '拆书家', kind: 'text', key: 'name' },
+          { title: '所属分舵', kind: 'text', key: 'rudder' },
+          { title: '级别', kind: 'compact', key: 'level', badge: true },
+          { title: '最近拆书书目', kind: 'text', key: 'book', editable: true },
+          { title: '实录篇数', kind: 'compact', key: 'count' },
+          { title: '会籍到期日', kind: 'nowrap', key: 'expire' },
+          { title: '状态', kind: 'compact', key: 'status', badge: true },
+          { title: '操作', kind: 'action', key: 'action', buttons: ['详情'] },
+        ],
+        rows: [
+          { id: '8801', name: '林清欢', rudder: '北京朝阳分舵', level: '三级|warning', book: '《拆掉思维里的墙》与《跃迁》联合专题', count: '42 篇', expire: '2027-06-30', status: '在籍|success' },
+          { id: '8802', name: '周牧之', rudder: '上海徐汇分舵', level: '二级|processing', book: '《非暴力沟通》职场冲突化解实战', count: '19 篇', expire: '2026-12-31', status: '即将到期|warning' },
+        ],
+      },
+    ];
+
+    let activeScenarioId = 'feedback';
+    let currentWidth = 960;
+
+    function parseBadge(val) {
+      const [label, tone] = String(val || '').split('|');
+      return { label, tone: tone || 'neutral' };
+    }
+
+    function buildColumnInputs(scenario) {
+      const headerFont = '600 14px Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      const bodyFont = '400 14px Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+      const subFont = '400 12px ui-monospace, "SF Mono", Menlo, monospace';
+      const badgeFont = '500 12px Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif';
+
+      return scenario.columns.map((col, idx) => {
+        const headerContentWidth = Math.ceil(measureTextPx(col.title, headerFont));
+        const cells = scenario.rows.map((row) => {
+          if (col.buttons) {
+            let sum = 0;
+            let count = 0;
+            for (const b of col.buttons) {
+              count++;
+              if (b === '|') sum += 8;
+              else sum += Math.ceil(measureTextPx(b, '400 12.5px Inter, "PingFang SC", sans-serif') + 20);
+            }
+            if (count > 1) sum += (count - 1) * 6;
+            return { lineWidths: [sum], atomicMinWidth: sum, baseLines: 1 };
+          }
+          if (col.tags) {
+            const list = row[col.key] || [];
+            const tagWidths = list.map(t => Math.ceil(measureTextPx(t, badgeFont) + 18));
+            const total = tagWidths.reduce((a, b) => a + b, 0) + Math.max(0, tagWidths.length - 1) * 4;
+            return { lineWidths: [total], atomicMinWidth: Math.max(44, ...tagWidths), baseLines: 1 };
+          }
+          if (col.badge) {
+            const { label } = parseBadge(row[col.key]);
+            const w = Math.ceil(measureTextPx(label, badgeFont) + 20);
+            return { lineWidths: [w], atomicMinWidth: w, baseLines: 1 };
+          }
+          const mainText = String(row[col.key] ?? '');
+          const mainW = Math.ceil(measureTextPx(mainText, bodyFont));
+          const lineWidths = [mainW];
+          let atomicMin = col.kind === 'nowrap' || col.kind === 'compact' ? mainW : Math.min(mainW, 42);
+          if (col.subKey && row[col.subKey]) {
+            const subW = Math.ceil(measureTextPx(String(row[col.subKey]), subFont));
+            lineWidths.push(subW);
+            atomicMin = Math.max(atomicMin, Math.min(subW, 60));
+          }
+          return { lineWidths, atomicMinWidth: atomicMin, baseLines: lineWidths.length };
+        });
+
+        return { index: idx, kind: col.kind, headerContentWidth, horizontalPadding: 24, cells };
+      });
+    }
+
+    function renderCellHtml(col, row, rowIdx, editable) {
+      if (col.buttons) {
+        const items = col.buttons.map(b =>
+          b === '|'
+            ? '<span class="csb-divider" aria-hidden="true"></span>'
+            : `<button type="button" class="csb-btn${b.includes('删') ? ' danger' : ''}">${b}</button>`
+        ).join('');
+        return `<div class="csb-btn-group">${items}</div>`;
+      }
+      if (col.tags) {
+        const list = row[col.key] || [];
+        return `<div class="csb-tags-wrap">${list.map(t => `<span class="csb-badge">${t}</span>`).join('')}</div>`;
+      }
+      if (col.badge) {
+        const { label, tone } = parseBadge(row[col.key]);
+        return `<span class="csb-badge ${tone}">${label}</span>`;
+      }
+      const val = String(row[col.key] ?? '');
+      const cls = col.kind === 'nowrap' ? 'csb-num csb-nowrap' : col.kind === 'compact' ? 'csb-num' : '';
+      const editAttrs = editable && col.editable
+        ? ` contenteditable="true" class="csb-cell-editable ${col.subKey ? 'csb-title-link' : ''}" data-row="${rowIdx}" data-key="${col.key}" title="点击可直接编辑文字体验实时重算"`
+        : ` class="${cls}${col.subKey ? ' csb-title-link' : ''}"`;
+      let html = `<div${editAttrs}>${val}</div>`;
+      if (col.subKey && row[col.subKey]) {
+        html += `<div class="csb-mono">${row[col.subKey]}</div>`;
+      }
+      return html;
+    }
+
+    function buildTableHtml(scenario, widths, totalWidth, wrapHeaderSet, editable) {
+      const colsHtml = widths.map(w => `<col style="width:${w}px;min-width:${w}px;" />`).join('');
+      const thHtml = scenario.columns.map((c, i) =>
+        `<th${wrapHeaderSet && wrapHeaderSet.has(i) ? ' data-wrap-th="true"' : ''}>${c.title}</th>`
+      ).join('');
+      const trHtml = scenario.rows.map((row, rIdx) =>
+        `<tr>${scenario.columns.map(c => `<td>${renderCellHtml(c, row, rIdx, editable)}</td>`).join('')}</tr>`
+      ).join('');
+      return `<table class="demo-table" style="table-layout:fixed;width:${totalWidth}px;min-width:100%;">
+        <colgroup>${colsHtml}</colgroup>
+        <thead><tr>${thHtml}</tr></thead>
+        <tbody>${trHtml}</tbody>
+      </table>`;
+    }
+
+    function computeLegacyWidths(scenario, containerWidth) {
+      const base = scenario.legacyWidths;
+      const sum = base.reduce((a, b) => a + b, 0);
+      if (sum <= 0) return scenario.columns.map(() => Math.floor(containerWidth / scenario.columns.length));
+      // 模拟传统固定百分比/均分挤压行为：总宽按容器比例缩放
+      const scaled = base.map(w => Math.max(36, Math.round((w / sum) * containerWidth)));
+      return scaled;
+    }
+
+    function renderAll() {
+      const scenario = SCENARIOS.find(s => s.id === activeScenarioId);
+      const t0 = performance.now();
+      const inputs = buildColumnInputs(scenario);
+      const result = computeOptimalTableColumnWidths(inputs, { containerWidth: currentWidth });
+      const elapsedMs = (performance.now() - t0).toFixed(2);
+
+      const newViewport = document.getElementById('new-viewport');
+      const legacyViewport = document.getElementById('legacy-viewport');
+      newViewport.style.width = currentWidth + 'px';
+      legacyViewport.style.width = currentWidth + 'px';
+
+      const wrapSet = new Set(result.wrapHeaderColumnIndices);
+      newViewport.innerHTML = buildTableHtml(scenario, result.widths, result.totalWidth, wrapSet, true);
+
+      const legacyWidths = computeLegacyWidths(scenario, currentWidth);
+      const legacyTotal = legacyWidths.reduce((a, b) => a + b, 0);
+      legacyViewport.innerHTML = buildTableHtml(scenario, legacyWidths, legacyTotal, null, false);
+
+      // 绑定内联编辑事件
+      newViewport.querySelectorAll('[contenteditable="true"]').forEach(el => {
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            el.blur();
+          }
+        });
+        el.addEventListener('blur', () => {
+          const rIdx = Number(el.getAttribute('data-row'));
+          const key = el.getAttribute('data-key');
+          scenario.rows[rIdx][key] = el.textContent.trim();
+          renderAll();
+        });
+      });
+
+      // 实测真实浏览器渲染后的像素总高度
+      const newH = Math.round(newViewport.querySelector('table').getBoundingClientRect().height);
+      const legacyH = Math.round(legacyViewport.querySelector('table').getBoundingClientRect().height);
+      const diffPx = legacyH - newH;
+      const pct = legacyH > 0 ? Math.round((diffPx / legacyH) * 100) : 0;
+
+      document.getElementById('m-legacy-h').textContent = `${legacyH} px`;
+      document.getElementById('m-new-h').textContent = `${newH} px`;
+      document.getElementById('m-saved').textContent =
+        diffPx > 0
+          ? `高度直降 ${diffPx} px（省高 ${pct}%），视觉更紧凑！`
+          : diffPx === 0
+            ? '两表均已达最小单行高，新版列宽比例更协调'
+            : `保持可读性不压扁中文（差值 ${diffPx} px）`;
+
+      const regimeNames = {
+        'spacious': '宽裕美观态',
+        'optimal-fit': '最优拟合态',
+        'overflow-scroll': '有界横滑态',
+        'empty': '空表均衡态',
+      };
+      document.getElementById('m-regime').textContent = regimeNames[result.regime] || result.regime;
+      document.getElementById('m-scroll').textContent = result.needsHorizontalScroll
+        ? `总宽 ${result.totalWidth}px > 容器 ${currentWidth}px（自动容器内横滑，不压扁列）`
+        : `总宽 ${result.totalWidth}px === 容器 ${currentWidth}px（零横向滚动条）`;
+      document.getElementById('m-time').textContent = `${elapsedMs} ms`;
+
+      const badge = document.getElementById('new-regime-badge');
+      badge.textContent = `${result.regime} · ${result.totalWidth}px`;
+      badge.className = 'csb-badge ' + (result.regime === 'spacious' ? 'success' : result.regime === 'optimal-fit' ? 'processing' : 'warning');
+      document.getElementById('new-summary').textContent =
+        `估算离散总行数：${result.estimatedTotalRowLines} 行 · 实测渲染高度：${newH}px`;
+      document.getElementById('legacy-summary').textContent =
+        `相同容器 ${currentWidth}px 下实测渲染高度：${legacyH}px`;
+
+      const kindLabels = {
+        compact: '紧凑',
+        nowrap: '不折行',
+        action: '操作',
+        ellipsis: '省略',
+        text: '弹性正文',
+        chrome: '系统锁宽',
+      };
+      document.getElementById('col-meta-bar').innerHTML = scenario.columns.map((c, i) =>
+        `<div class="col-meta-chip">${c.title}: <strong>${result.widths[i]}px</strong><span class="kind">[${kindLabels[c.kind] || c.kind}]</span></div>`
+      ).join('');
+    }
+
+    // 初始化场景标签页与滑块
+    const tabsEl = document.getElementById('scenario-tabs');
+    const slider = document.getElementById('width-slider');
+    const readout = document.getElementById('width-readout');
+
+    function renderTabs() {
+      tabsEl.innerHTML = SCENARIOS.map(s =>
+        `<button class="pill${s.id === activeScenarioId ? ' active' : ''}" data-id="${s.id}">${s.label}</button>`
+      ).join('');
+      tabsEl.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeScenarioId = btn.getAttribute('data-id');
+          const sc = SCENARIOS.find(s => s.id === activeScenarioId);
+          currentWidth = sc.defaultWidth;
+          slider.value = String(currentWidth);
+          readout.textContent = `${currentWidth} px`;
+          renderTabs();
+          renderAll();
+        });
+      });
+    }
+
+    slider.addEventListener('input', () => {
+      currentWidth = Number(slider.value);
+      readout.textContent = `${currentWidth} px`;
+      renderAll();
+    });
+
+    document.querySelectorAll('[data-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentWidth = Number(btn.getAttribute('data-preset'));
+        slider.value = String(currentWidth);
+        readout.textContent = `${currentWidth} px`;
+        renderAll();
+      });
+    });
+
+    renderTabs();
+    renderAll();
+  </script>
+</body>
+</html>
