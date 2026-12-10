@@ -50,6 +50,11 @@
 .cme-content h5 { font-size: 15px; }
 .cme-content h6 { font-size: 14px; color: var(--cme-muted, #64748b); }
 .cme-content p { margin: 0 0 1.15em; }
+.cme-content p.cme-empty-line {
+  margin: 0 0 1.15em;
+  min-height: 1.9em;
+  user-select: none;
+}
 .cme-content .cme-align-left { text-align: left; }
 .cme-content .cme-align-center { text-align: center; }
 .cme-content .cme-align-right { text-align: right; }
@@ -75,6 +80,8 @@
 .cme-content .cme-fs-36 { font-size: 36px; }
 .cme-content ul,
 .cme-content ol { padding-inline-start: 2em; margin: 0 0 1.1em; }
+.cme-content li > ul,
+.cme-content li > ol { margin: 0.35em 0 0; }
 .cme-content img {
   display: block;
   max-width: 100%;

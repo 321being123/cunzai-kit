@@ -382,16 +382,16 @@ function tokenizeTopLevelBlocks(md) {
   var i = 0;
   var pendingLead = '';
 
-  function collectBlanks() {
-    var s = '';
+  function collectBlankLines() {
+    var arr = [];
     while (i < lines.length && isBlankLine(lines[i])) {
-      s += lines[i].raw;
+      arr.push(lines[i].raw);
       i += 1;
     }
-    return s;
+    return arr;
   }
 
-  pendingLead = collectBlanks();
+  pendingLead = collectBlankLines().join('');
 
   while (i < lines.length) {
     var line = lines[i];
@@ -524,15 +524,37 @@ function tokenizeTopLevelBlocks(md) {
     var lastLine = blockLines[blockLines.length - 1];
     var lastEol = lastLine ? lastLine.eol : '';
     var body = lastEol ? bodyWithLastEol.slice(0, -lastEol.length) : bodyWithLastEol;
-    var trail = lastEol + collectBlanks();
+    var blankRaws = collectBlankLines();
 
-    blocks.push({
-      kind: kind,
-      lead: lead,
-      body: body,
-      trail: trail,
-      raw: lead + body + trail,
-    });
+    // 块与块之间若存在 >=2 个连续空行，第 1 个空行作为标准段落分隔，其余每个空行还原为显式空段落节点（保留逐字 raw 等价）
+    if (blankRaws.length >= 2 && i < lines.length) {
+      var firstTrail = lastEol + blankRaws[0];
+      blocks.push({
+        kind: kind,
+        lead: lead,
+        body: body,
+        trail: firstTrail,
+        raw: lead + body + firstTrail,
+      });
+      for (var bi = 1; bi < blankRaws.length; bi++) {
+        blocks.push({
+          kind: 'empty_line',
+          lead: '',
+          body: '',
+          trail: blankRaws[bi],
+          raw: blankRaws[bi],
+        });
+      }
+    } else {
+      var trail = lastEol + blankRaws.join('');
+      blocks.push({
+        kind: kind,
+        lead: lead,
+        body: body,
+        trail: trail,
+        raw: lead + body + trail,
+      });
+    }
   }
 
   // 仅含空白字符的纯空文档
@@ -906,7 +928,7 @@ function blockToTiptapNode(blk) {
   var body = blk.body;
   var node = null;
 
-  if (blk.kind === 'empty') {
+  if (blk.kind === 'empty' || blk.kind === 'empty_line') {
     node = { type: 'paragraph', content: [] };
   } else if (blk.kind === 'aligned_block') {
     var sb = parseStyledBlockLine(body);
@@ -1023,48 +1045,7 @@ function blockToTiptapNode(blk) {
     }
     node = { type: 'table', content: rows };
   } else if (blk.kind === 'task_list' || blk.kind === 'bullet_list' || blk.kind === 'ordered_list') {
-    var lLines = body.split(/\r?\n/);
-    var items = [];
-    var curItem = null;
-    for (var li = 0; li < lLines.length; li++) {
-      var lt = lLines[li];
-      var itemM = blk.kind === 'task_list'
-        ? lt.match(/^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/)
-        : (blk.kind === 'ordered_list' ? lt.match(/^\s*\d{1,9}[.)]\s+(.*)$/) : lt.match(/^\s*[-*+]\s+(.*)$/));
-      if (itemM) {
-        if (curItem) items.push(curItem);
-        if (blk.kind === 'task_list') {
-          curItem = { checked: itemM[1].toLowerCase() === 'x', text: itemM[2] };
-        } else {
-          curItem = { checked: false, text: itemM[1] };
-        }
-      } else if (curItem) {
-        curItem.text += '\n' + lt.replace(/^\s{2,4}/, '');
-      }
-    }
-    if (curItem) items.push(curItem);
-    if (blk.kind === 'task_list') {
-      node = {
-        type: 'taskList',
-        content: items.map(function (it) {
-          return {
-            type: 'taskItem',
-            attrs: { checked: !!it.checked },
-            content: [{ type: 'paragraph', content: parseInlineToTiptap(it.text) }],
-          };
-        }),
-      };
-    } else {
-      node = {
-        type: blk.kind === 'ordered_list' ? 'orderedList' : 'bulletList',
-        content: items.map(function (it) {
-          return {
-            type: 'listItem',
-            content: [{ type: 'paragraph', content: parseInlineToTiptap(it.text) }],
-          };
-        }),
-      };
-    }
+    node = parseListLinesToTiptap(body.split(/\r?\n/), blk.kind);
   } else {
     node = { type: 'paragraph', content: parseInlineToTiptap(body) };
   }
@@ -1144,6 +1125,147 @@ function applyMarks(text, marks) {
   return s;
 }
 
+function measureIndentWidth(line) {
+  var w = 0;
+  for (var i = 0; i < line.length; i++) {
+    if (line[i] === ' ') w += 1;
+    else if (line[i] === '\t') w += 2;
+    else break;
+  }
+  return w;
+}
+
+function matchAnyListItem(line) {
+  var taskM = line.match(/^([ \t]*)[-*+]\s+\[([ xX])\]\s+(.*)$/);
+  if (taskM) {
+    return {
+      kind: 'task_list',
+      indent: measureIndentWidth(taskM[1]),
+      checked: taskM[2].toLowerCase() === 'x',
+      text: taskM[3],
+    };
+  }
+  var ordM = line.match(/^([ \t]*)\d{1,9}[.)]\s+(.*)$/);
+  if (ordM) {
+    return {
+      kind: 'ordered_list',
+      indent: measureIndentWidth(ordM[1]),
+      checked: false,
+      text: ordM[2],
+    };
+  }
+  var bulM = line.match(/^([ \t]*)[-*+]\s+(.*)$/);
+  if (bulM) {
+    return {
+      kind: 'bullet_list',
+      indent: measureIndentWidth(bulM[1]),
+      checked: false,
+      text: bulM[2],
+    };
+  }
+  return null;
+}
+
+function parseListLinesToTiptap(lines, fallbackKind) {
+  var nonEmpty = (lines || []).filter(function (l) { return l !== undefined; });
+  if (!nonEmpty.length) {
+    return { type: fallbackKind === 'ordered_list' ? 'orderedList' : (fallbackKind === 'task_list' ? 'taskList' : 'bulletList'), content: [] };
+  }
+  var firstMatch = matchAnyListItem(nonEmpty[0]);
+  var baseIndent = firstMatch ? firstMatch.indent : 0;
+  var listKind = firstMatch ? firstMatch.kind : (fallbackKind || 'bullet_list');
+
+  var entries = [];
+  var cur = null;
+  for (var i = 0; i < nonEmpty.length; i++) {
+    var line = nonEmpty[i];
+    var m = matchAnyListItem(line);
+    if (m && m.indent <= baseIndent) {
+      if (cur) entries.push(cur);
+      cur = { checked: m.checked, textLines: [m.text], subLines: [] };
+    } else if (m && m.indent > baseIndent && cur) {
+      cur.subLines.push(line);
+    } else if (cur) {
+      if (cur.subLines.length) {
+        cur.subLines.push(line);
+      } else {
+        cur.textLines.push(line.replace(/^[ \t]{1,4}/, ''));
+      }
+    }
+  }
+  if (cur) entries.push(cur);
+
+  var itemType = listKind === 'task_list' ? 'taskItem' : 'listItem';
+  var listType = listKind === 'task_list' ? 'taskList' : (listKind === 'ordered_list' ? 'orderedList' : 'bulletList');
+
+  return {
+    type: listType,
+    content: entries.map(function (entry) {
+      var children = [{ type: 'paragraph', content: parseInlineToTiptap(entry.textLines.join('\n')) }];
+      if (entry.subLines.length) {
+        var subGroups = [];
+        var firstSub = matchAnyListItem(entry.subLines[0]);
+        var subBaseIndent = firstSub ? firstSub.indent : baseIndent + 2;
+        var curSubKind = firstSub ? firstSub.kind : 'bullet_list';
+        var curGroup = [];
+        for (var si = 0; si < entry.subLines.length; si++) {
+          var sl = entry.subLines[si];
+          var sm = matchAnyListItem(sl);
+          if (sm && sm.indent <= subBaseIndent && sm.kind !== curSubKind && curGroup.length) {
+            subGroups.push({ kind: curSubKind, lines: curGroup });
+            curSubKind = sm.kind;
+            curGroup = [sl];
+          } else {
+            curGroup.push(sl);
+          }
+        }
+        if (curGroup.length) subGroups.push({ kind: curSubKind, lines: curGroup });
+        for (var gi = 0; gi < subGroups.length; gi++) {
+          children.push(parseListLinesToTiptap(subGroups[gi].lines, subGroups[gi].kind));
+        }
+      }
+      var itemNode = { type: itemType, content: children };
+      if (listKind === 'task_list') itemNode.attrs = { checked: !!entry.checked };
+      return itemNode;
+    }),
+  };
+}
+
+function escapePlainParagraphLine(line) {
+  if (!line) return line;
+  if (/^([ \t]{0,3})([-*+])(?=[ \t]|$)/.test(line)) {
+    return line.replace(/^([ \t]{0,3})([-*+])(?=[ \t]|$)/, '$1\\$2');
+  }
+  if (/^([ \t]{0,3}\d{1,9})([.)])(?=[ \t]|$)/.test(line)) {
+    return line.replace(/^([ \t]{0,3}\d{1,9})([.)])(?=[ \t]|$)/, '$1\\$2');
+  }
+  if (/^([ \t]{0,3})(#{1,6})(?=[ \t]|$)/.test(line)) {
+    return line.replace(/^([ \t]{0,3})(#{1,6})(?=[ \t]|$)/, '$1\\$2');
+  }
+  if (/^([ \t]{0,3})>/.test(line)) {
+    return line.replace(/^([ \t]{0,3})>/, '$1\\>');
+  }
+  return line;
+}
+
+function serializeListItemBlocks(blocks, indent) {
+  var list = blocks || [];
+  if (!list.length) return '';
+  var outLines = [];
+  for (var i = 0; i < list.length; i++) {
+    var serialized = serializeBlockNode(list[i]);
+    var subLines = serialized.split('\n');
+    for (var j = 0; j < subLines.length; j++) {
+      if (i === 0 && j === 0) {
+        outLines.push(subLines[j]);
+      } else {
+        outLines.push(subLines[j] ? (indent + subLines[j]) : '');
+      }
+    }
+  }
+  return outLines.join('\n');
+}
+
 function serializeBlockNode(node) {
   if (!node) return '';
   switch (node.type) {
@@ -1158,7 +1280,8 @@ function serializeBlockNode(node) {
         return '<p class="' + pClasses.join(' ') + '">' + pText + '</p>';
       }
       if (/^[\u00A0\u200B\uFEFF]+$/.test(pText)) return '';
-      return pText;
+      if (!pText) return '';
+      return pText.split('\n').map(escapePlainParagraphLine).join('\n');
     }
     case 'heading': {
       var lv = Math.min(Math.max(Number((node.attrs && node.attrs.level) || 1), 1), 6);
@@ -1219,21 +1342,20 @@ function serializeBlockNode(node) {
     }
     case 'bulletList': {
       return (node.content || []).map(function (item) {
-        var text = (item.content || []).map(serializeBlockNode).join('\n  ');
-        return '- ' + text;
+        return '- ' + serializeListItemBlocks(item.content, '  ');
       }).join('\n');
     }
     case 'orderedList': {
       return (node.content || []).map(function (item, idx) {
-        var text = (item.content || []).map(serializeBlockNode).join('\n   ');
-        return (idx + 1) + '. ' + text;
+        var prefix = (idx + 1) + '. ';
+        var indent = ' '.repeat(prefix.length);
+        return prefix + serializeListItemBlocks(item.content, indent);
       }).join('\n');
     }
     case 'taskList': {
       return (node.content || []).map(function (item) {
         var mark = item.attrs && item.attrs.checked ? '[x]' : '[ ]';
-        var text = (item.content || []).map(serializeBlockNode).join('\n  ');
-        return '- ' + mark + ' ' + text;
+        return '- ' + mark + ' ' + serializeListItemBlocks(item.content, '  ');
       }).join('\n');
     }
     case 'table': {
@@ -1308,9 +1430,12 @@ function tiptapDocToMarkdown(docJson, originalRawMarkdown, isDirty) {
     var hasAnchor = typeof attrs.rawSlice === 'string' && typeof attrs.cleanHash === 'string';
     var untouched = hasAnchor && computeNodeContentHash(node) === attrs.cleanHash;
 
-    var lead = hasAnchor ? (attrs.rawLead || '') : '';
-    var trail = hasAnchor ? (attrs.rawTrail || '') : (i < blocks.length - 1 ? '\n\n' : '');
     var body = untouched ? attrs.rawSlice : serializeBlockNode(node);
+    var isIntentionalBlankPara = !hasAnchor && node.type === 'paragraph' && body === '';
+    var lead = hasAnchor ? (attrs.rawLead || '') : '';
+    var trail = hasAnchor
+      ? (attrs.rawTrail || '')
+      : (i < blocks.length - 1 ? (isIntentionalBlankPara ? '\n' : '\n\n') : '');
 
     // 若前一块尾部没换行且当前块前导也没换行，则补标准段落间隔
     if (i > 0 && parts.length) {

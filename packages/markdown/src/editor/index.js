@@ -1888,6 +1888,12 @@ export function createMarkdownEditor(hostEl, options = {}) {
       imgBarIconBtn('reset', 'reset', '还原图片默认状态') +
     '</div>';
 
+  const imgApplyAllRowHtml =
+    '<label class="se-img-all-toggle" title="勾选后，当前修改将同步应用到本文全部图片">' +
+      '<input type="checkbox" class="se-img-all-checkbox" data-se-img-apply-all="1">' +
+      '<span>一键调整文章所有图片</span>' +
+    '</label>';
+
   const imgSizeMenu = document.createElement('div');
   imgSizeMenu.className = 'se-img-popover se-img-size-menu hidden';
   imgSizeMenu.setAttribute('role', 'dialog');
@@ -1902,32 +1908,39 @@ export function createMarkdownEditor(hostEl, options = {}) {
       '<span class="se-img-size-bound">0%</span>' +
       '<input type="range" class="se-img-size-slider" data-se-img-slider="1" min="0" max="100" step="1" value="100" aria-label="拖拽调整图片宽度百分比">' +
       '<span class="se-img-size-val" data-se-img-size-val="1">100%</span>' +
-    '</div>';
+    '</div>' +
+    imgApplyAllRowHtml;
 
   const imgAlignMenu = document.createElement('div');
   imgAlignMenu.className = 'se-img-popover se-img-align-menu hidden';
   imgAlignMenu.setAttribute('role', 'menu');
   imgAlignMenu.setAttribute('aria-label', '图片对齐方式');
-  imgAlignMenu.innerHTML = [
-    { val: 'left', icon: 'alignLeft', label: '左对齐' },
-    { val: 'center', icon: 'alignCenter', label: '居中对齐' },
-    { val: 'right', icon: 'alignRight', label: '右对齐' },
-  ].map((opt) => (
-    '<button type="button" class="se-align-option" role="menuitemradio" aria-checked="false" data-se-img-align="' + opt.val + '" title="' + opt.label + '" aria-label="' + opt.label + '">' +
-      SE_ICONS[opt.icon] +
-    '</button>'
-  )).join('');
+  imgAlignMenu.innerHTML =
+    '<div class="se-img-align-row">' +
+      [
+        { val: 'left', icon: 'alignLeft', label: '左对齐' },
+        { val: 'center', icon: 'alignCenter', label: '居中对齐' },
+        { val: 'right', icon: 'alignRight', label: '右对齐' },
+      ].map((opt) => (
+        '<button type="button" class="se-align-option" role="menuitemradio" aria-checked="false" data-se-img-align="' + opt.val + '" title="' + opt.label + '" aria-label="' + opt.label + '">' +
+          SE_ICONS[opt.icon] +
+        '</button>'
+      )).join('') +
+    '</div>' +
+    imgApplyAllRowHtml;
 
   const imgStyleMenu = document.createElement('div');
   imgStyleMenu.className = 'se-img-popover se-img-style-menu hidden';
   imgStyleMenu.setAttribute('role', 'menu');
   imgStyleMenu.setAttribute('aria-label', '图片样式');
-  imgStyleMenu.innerHTML = IMAGE_STYLE_OPTIONS.map((opt) => (
-    '<button type="button" class="se-img-style-option" role="menuitemradio" aria-checked="false" data-se-img-style="' + opt.value + '">' +
-      '<span class="se-img-style-check" aria-hidden="true">' + SE_ICONS.check + '</span>' +
-      '<span>' + escapeHtml(opt.label) + '</span>' +
-    '</button>'
-  )).join('');
+  imgStyleMenu.innerHTML =
+    IMAGE_STYLE_OPTIONS.map((opt) => (
+      '<button type="button" class="se-img-style-option" role="menuitemradio" aria-checked="false" data-se-img-style="' + opt.value + '">' +
+        '<span class="se-img-style-check" aria-hidden="true">' + SE_ICONS.check + '</span>' +
+        '<span>' + escapeHtml(opt.label) + '</span>' +
+      '</button>'
+    )).join('') +
+    imgApplyAllRowHtml;
 
   const stage = document.createElement('div');
   stage.className = 'se-stage se-mode-' + mode;
@@ -2324,6 +2337,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
         class: 'se-prosemirror',
         'data-placeholder': opts.placeholder || labels.placeholder,
       },
+      transformPastedHTML(html) { return cleanPastedHtml(html); },
       handlePaste(_view, event) { return handleEditorPaste(event); },
       handleDrop(_view, event) { return handleEditorDrop(event); },
     },
@@ -2660,6 +2674,18 @@ export function createMarkdownEditor(hostEl, options = {}) {
       insertTextInTextarea('\n\n' + line + '\n\n');
     }
     return true;
+  }
+
+  // 清洗公众号/秀米/WPS 粘贴带来的隐形占位圆点（如白色/透明/零字号 "." 或 "·"），转为纯净空段落防止正文莫名冒出小黑点
+  function cleanPastedHtml(html) {
+    if (!html || typeof html !== 'string') return html;
+    return html.replace(
+      /<(p|section|div)\b[^>]*>\s*(?:<(?:span|font|strong|em)\b[^>]*style\s*=\s*["'][^"']*(?:color\s*:\s*(?:#fff(?:fff)?\b|white\b|transparent\b|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\)|rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*0(?:\.0+)?\s*\))|opacity\s*:\s*0(?:\.0+)?\b|font-size\s*:\s*0(?:px|pt|em|rem)?\b|visibility\s*:\s*hidden\b)[^"']*["'][^>]*>\s*[.·。•\u00A0\u200B\s]+\s*<\/(?:span|font|strong|em)>)\s*<\/\1>/gi,
+      '<p><br></p>'
+    ).replace(
+      /<(p|section|div)\b[^>]*style\s*=\s*["'][^"']*(?:color\s*:\s*(?:#fff(?:fff)?\b|white\b|transparent\b|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\)|rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*0(?:\.0+)?\s*\))|opacity\s*:\s*0(?:\.0+)?\b|font-size\s*:\s*0(?:px|pt|em|rem)?\b|visibility\s*:\s*hidden\b)[^"']*["'][^>]*>\s*[.·。•\u00A0\u200B\s]+\s*<\/\1>/gi,
+      '<p><br></p>'
+    );
   }
 
   function handleEditorPaste(event) {
@@ -4033,6 +4059,14 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
   // ---------- 独立图片浮动工具栏（旋转 / 裁剪 / 尺寸 / 超链接 / 对齐 / 样式 / 还原） ----------
   let imgSubMenuOpen = null; // 'size' | 'align' | 'style' | null
+  let applyImageToAll = false;
+
+  function syncApplyImageToAllUI() {
+    [imgSizeMenu, imgAlignMenu, imgStyleMenu].forEach((menuEl) => {
+      const cb = menuEl.querySelector('[data-se-img-apply-all]');
+      if (cb) cb.checked = applyImageToAll;
+    });
+  }
 
   function findSelectedImageContext() {
     if (mode !== 'wysiwyg' || destroyed) return null;
@@ -4082,16 +4116,39 @@ export function createMarkdownEditor(hostEl, options = {}) {
     closeImageSubMenus();
     imageBar.classList.add('hidden');
     syncSelectedImageHighlight(null);
+    if (applyImageToAll) {
+      applyImageToAll = false;
+      syncApplyImageToAllUI();
+    }
   }
 
-  function updateSelectedImageAttrs(patch, targetPos) {
+  function updateSelectedImageAttrs(patch, targetPos, optsUpdate) {
+    const allowBatch = !optsUpdate || optsUpdate.allowBatch !== false;
     const ctx = typeof targetPos === 'number'
       ? { pos: targetPos, node: tiptap.state.doc.nodeAt(targetPos) }
       : findSelectedImageContext();
     if (!ctx || !ctx.node || ctx.node.type.name !== 'image') return false;
-    const nextAttrs = Object.assign({}, ctx.node.attrs, patch);
+    const batchMode = allowBatch && applyImageToAll;
+    let updatedCount = 0;
     tiptap.chain().command((c) => {
-      c.tr.setNodeMarkup(ctx.pos, undefined, nextAttrs);
+      if (batchMode) {
+        c.tr.doc.descendants((node, pos) => {
+          if (node.type && node.type.name === 'image') {
+            const perNodePatch = Object.assign({}, patch);
+            if (pos !== ctx.pos) {
+              delete perNodePatch.src;
+              delete perNodePatch.originalSrc;
+              delete perNodePatch.href;
+            }
+            c.tr.setNodeMarkup(pos, undefined, Object.assign({}, node.attrs, perNodePatch));
+            updatedCount += 1;
+          }
+        });
+      } else {
+        const nextAttrs = Object.assign({}, ctx.node.attrs, patch);
+        c.tr.setNodeMarkup(ctx.pos, undefined, nextAttrs);
+        updatedCount = 1;
+      }
       if (TiptapVendor.NodeSelection) {
         try {
           c.tr.setSelection(TiptapVendor.NodeSelection.create(c.tr.doc, ctx.pos));
@@ -4099,6 +4156,9 @@ export function createMarkdownEditor(hostEl, options = {}) {
       }
       return true;
     }).run();
+    if (batchMode && updatedCount > 1 && (!optsUpdate || !optsUpdate.silentBatchNotice)) {
+      notify('已同步调整本文全部 ' + updatedCount + ' 张图片');
+    }
     updateContextualBars();
     return true;
   }
@@ -4233,7 +4293,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
     try {
       const hostRect = hostEl.getBoundingClientRect();
       const btnRect = triggerEl ? triggerEl.getBoundingClientRect() : imageBar.getBoundingClientRect();
-      const menuW = kind === 'size' ? 244 : (kind === 'align' ? 124 : 132);
+      const menuW = kind === 'size' ? 244 : (kind === 'align' ? 196 : 196);
       const maxX = hostRect.width > menuW + 16 ? hostRect.width - menuW - 8 : 8;
       const rawX = btnRect.width ? (btnRect.left - hostRect.left) : 12;
       const rawY = btnRect.height ? (btnRect.bottom - hostRect.top + 6) : 82;
@@ -4261,7 +4321,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
         const val = ((body.querySelector('#se-img-link-url') || {}).value || '').trim();
         const st = body.querySelector('#se-img-link-status');
         if (!val && existingHref) {
-          updateSelectedImageAttrs({ href: null }, pos);
+          updateSelectedImageAttrs({ href: null }, pos, { allowBatch: false });
           return true;
         }
         const safe = normalizeImgHrefVal(val);
@@ -4269,7 +4329,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
           if (st) { st.textContent = '请输入以 http:// 或 https:// 开头的完整网址'; st.className = 'project-modal-status cme-modal-status is-error'; }
           return false;
         }
-        updateSelectedImageAttrs({ href: safe }, pos);
+        updateSelectedImageAttrs({ href: safe }, pos, { allowBatch: false });
         return true;
       },
     });
@@ -4495,7 +4555,7 @@ export function createMarkdownEditor(hostEl, options = {}) {
             src: nextSrc,
             originalSrc: attrs.originalSrc || imgSrc,
             width: null,
-          }, pos);
+          }, pos, { allowBatch: false });
           return true;
         } catch {
           if (statusEl) {
@@ -4558,7 +4618,26 @@ export function createMarkdownEditor(hostEl, options = {}) {
     e.stopPropagation();
   });
 
+  [imgSizeMenu, imgAlignMenu, imgStyleMenu].forEach((menuEl) => {
+    const cb = menuEl.querySelector('[data-se-img-apply-all]');
+    if (!cb) return;
+    const toggleLabel = cb.closest('.se-img-all-toggle');
+    if (toggleLabel) {
+      toggleLabel.addEventListener('mousedown', (ev) => {
+        ev.stopPropagation();
+      });
+    }
+    cb.addEventListener('change', () => {
+      applyImageToAll = !!cb.checked;
+      syncApplyImageToAllUI();
+    });
+  });
+
   imgSizeMenu.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.se-img-all-toggle')) {
+      e.stopPropagation();
+      return;
+    }
     const chip = e.target.closest('[data-se-img-size]');
     if (chip) {
       e.preventDefault();
@@ -4576,19 +4655,23 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
   const imgSizeSliderEl = imgSizeMenu.querySelector('[data-se-img-slider]');
   if (imgSizeSliderEl) {
-    const applySliderValue = () => {
+    const applySliderValue = (isCommit) => {
       const raw = parseInt(imgSizeSliderEl.value, 10);
       const displayPct = Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 100;
       const effectivePct = Math.max(1, displayPct);
       const valEl = imgSizeMenu.querySelector('[data-se-img-size-val]');
       if (valEl) valEl.textContent = displayPct + '%';
-      updateSelectedImageAttrs({ width: effectivePct + '%' });
+      updateSelectedImageAttrs({ width: effectivePct + '%' }, undefined, { silentBatchNotice: !isCommit });
     };
-    imgSizeSliderEl.addEventListener('input', applySliderValue);
-    imgSizeSliderEl.addEventListener('change', applySliderValue);
+    imgSizeSliderEl.addEventListener('input', () => applySliderValue(false));
+    imgSizeSliderEl.addEventListener('change', () => applySliderValue(true));
   }
 
   imgAlignMenu.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.se-img-all-toggle')) {
+      e.stopPropagation();
+      return;
+    }
     const btn = e.target.closest('[data-se-img-align]');
     if (!btn) return;
     e.preventDefault();
@@ -4599,6 +4682,10 @@ export function createMarkdownEditor(hostEl, options = {}) {
   });
 
   imgStyleMenu.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.se-img-all-toggle')) {
+      e.stopPropagation();
+      return;
+    }
     const btn = e.target.closest('[data-se-img-style]');
     if (!btn) return;
     e.preventDefault();

@@ -341,7 +341,7 @@ function preprocessMarkdownExtensions(md, customRenderMathML) {
     return '@@MDTOKEN_' + idx + '@@';
   }
 
-  const lines = String(md == null ? '' : md).split('\n');
+  const lines = String(md == null ? '' : md).replace(/\r\n?/g, '\n').split('\n');
   const outLines = [];
   const footnoteDefs = Object.create(null);
   const footnoteOrder = [];
@@ -365,6 +365,28 @@ function preprocessMarkdownExtensions(md, customRenderMathML) {
     }
     if (fenceChar) {
       outLines.push(line);
+      continue;
+    }
+
+    // 保留作者在段落之间主动留出的额外空行（1 个空行为标准段落间隔；>=2 个连续空行按每多 1 行渲染 1 个空行占位）
+    if (/^\s*$/.test(line)) {
+      let blankCount = 1;
+      while (i + blankCount < lines.length && /^\s*$/.test(lines[i + blankCount])) {
+        blankCount += 1;
+      }
+      const hasPrevContent = outLines.some((l) => l.trim().length > 0);
+      const hasNextContent = i + blankCount < lines.length;
+      if (hasPrevContent && hasNextContent && blankCount >= 2) {
+        outLines.push('');
+        const extra = Math.min(blankCount - 1, 6);
+        for (let k = 0; k < extra; k++) {
+          outLines.push(stash('<p class="cme-empty-line" aria-hidden="true"><br></p>'));
+          outLines.push('');
+        }
+      } else {
+        outLines.push('');
+      }
+      i += blankCount - 1;
       continue;
     }
 
@@ -466,6 +488,58 @@ function transformCalloutBlockquotes(html, calloutLabels) {
   });
 }
 
+function isExternalHttpHref(href) {
+  const s = String(href || '').trim();
+  if (!/^https?:\/\//i.test(s)) return false;
+  try {
+    if (typeof window !== 'undefined' && window.location && window.location.origin && window.location.origin !== 'null') {
+      const parsed = new URL(s, window.location.origin);
+      return parsed.origin !== window.location.origin;
+    }
+  } catch {}
+  return true;
+}
+
+function enforceExternalLinkTargetsHtml(html) {
+  return String(html || '').replace(/<a\b([^>]*)>/gi, (full, attrs) => {
+    const hrefM = attrs.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i);
+    const href = hrefM ? (hrefM[1] || hrefM[2] || hrefM[3] || '') : '';
+    if (!isExternalHttpHref(href)) return full;
+    let nextAttrs = attrs;
+    if (/\btarget\s*=/i.test(nextAttrs)) {
+      nextAttrs = nextAttrs.replace(/\btarget\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)/i, 'target="_blank"');
+    } else {
+      nextAttrs += ' target="_blank"';
+    }
+    if (/\brel\s*=/i.test(nextAttrs)) {
+      nextAttrs = nextAttrs.replace(/\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i, (_, a, b, c) => {
+        const raw = String(a || b || c || '');
+        const tokens = raw.split(/\s+/).filter(Boolean);
+        if (!tokens.includes('noopener')) tokens.push('noopener');
+        if (!tokens.includes('noreferrer')) tokens.push('noreferrer');
+        return 'rel="' + tokens.join(' ') + '"';
+      });
+    } else {
+      nextAttrs += ' rel="noopener noreferrer"';
+    }
+    return '<a' + nextAttrs + '>';
+  });
+}
+
+function enhanceExternalLinks(el) {
+  if (!el || !el.querySelectorAll) return;
+  const links = el.querySelectorAll('a[href]');
+  Array.prototype.forEach.call(links, (a) => {
+    const href = a.getAttribute('href') || '';
+    if (!isExternalHttpHref(href)) return;
+    a.setAttribute('target', '_blank');
+    const existingRel = (a.getAttribute('rel') || '').split(/\s+/).filter(Boolean);
+    if (!existingRel.includes('noopener')) existingRel.push('noopener');
+    if (!existingRel.includes('noreferrer')) existingRel.push('noreferrer');
+    a.setAttribute('rel', existingRel.join(' '));
+  });
+}
+
 // marked + 扩展预处理 + DOMPurify 单一安全防线（始终剥离裸 <iframe>/<script>/<svg>/事件与内联 style）
 export function sanitizedMarkdown(md, opts = {}) {
   const text = String(md == null ? '' : md);
@@ -475,12 +549,13 @@ export function sanitizedMarkdown(md, opts = {}) {
     let parsed = String(marked.parse(pre.text, { async: false }));
     parsed = transformCalloutBlockquotes(parsed, opts.calloutLabels);
     parsed = restoreTokens(parsed, pre.tokens);
-    return purifier.sanitize(parsed, {
+    const cleaned = purifier.sanitize(parsed, {
       USE_PROFILES: { html: true, mathMl: true },
       FORBID_TAGS: ['iframe', 'script', 'object', 'embed', 'style', 'svg', 'form'],
       FORBID_ATTR: ['style', 'onerror', 'onload', 'onclick', 'onmouseover', 'srcdoc'],
-      ADD_ATTR: ['target', 'rel', 'referrerpolicy', 'loading', 'data-video-url', 'data-video-provider', 'data-video-title', 'data-video-play', 'data-cme-fg', 'data-cme-bg', 'data-cme-fs', 'data-cme-align', 'data-cme-lh', 'data-cme-img-align', 'data-cme-img-rot', 'data-cme-img-style', 'colspan', 'rowspan'],
+      ADD_ATTR: ['target', 'rel', 'referrerpolicy', 'loading', 'aria-hidden', 'data-video-url', 'data-video-provider', 'data-video-title', 'data-video-play', 'data-cme-fg', 'data-cme-bg', 'data-cme-fs', 'data-cme-align', 'data-cme-lh', 'data-cme-img-align', 'data-cme-img-rot', 'data-cme-img-style', 'colspan', 'rowspan'],
     });
+    return enforceExternalLinkTargetsHtml(cleaned);
   }
   return '<pre>' + escapeHtml(text) + '</pre>';
 }
@@ -929,6 +1004,7 @@ export function renderMarkdownSafe(el, md, opts = {}) {
     el.innerHTML = '<pre>' + escapeHtml(text) + '</pre>';
   }
 
+  try { enhanceExternalLinks(el); } catch {}
   try { enhanceArticleTables(el); } catch {}
   try { enhanceCodeBlocks(el); } catch {}
   try { enhanceVideoPosters(el, opts); } catch {}

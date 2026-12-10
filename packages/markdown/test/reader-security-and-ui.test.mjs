@@ -233,3 +233,40 @@ test('阅读端剥离纯 NBSP/空白空加粗并修复带边界空白的加粗�
   assert.ok(codeEl && codeEl.textContent === '**\u00A0**', '行内代码中的 **\\u00A0** 必须原样保留');
   assert.equal(el.querySelectorAll('hr').length, 2, '合法分割线 --- 与 ASCII ** ** 应保持为 <hr>');
 });
+
+test('阅读端保留段落间额外空行、转义独立短横线不误判为无序列表，且站外链接统一新开标签页（v1.0.17 回归）', async () => {
+  const dom = createDom();
+  const el = dom.window.document.getElementById('content');
+  const md = [
+    '第一段内容',
+    '',
+    '',
+    '第二段内容',
+    '',
+    '\\-',
+    '',
+    '站外链接：[简书](https://www.jianshu.com/p/d1f1fe2d5d4c) 与裸链 https://www.zhihu.com/question/1',
+    '',
+    '站内链接：[同源](/kb/doc/1) 与 [同域](https://example.com/about) 与 [锚点](#sec1)',
+  ].join('\n');
+
+  await renderMarkdownSafe(el, md, { renderMathML });
+  assert.equal(el.querySelectorAll('p.cme-empty-line').length, 1, '2 个连续空行应保留 1 个可见空行段落');
+  assert.equal(el.querySelectorAll('ul').length, 0, '转义后的 \\- 不得误渲染为 <ul>');
+  assert.ok(el.textContent.includes('-'), '应保留字面量短横线 -');
+
+  const extLinks = Array.from(el.querySelectorAll('a[href^="https://www."]'));
+  assert.equal(extLinks.length, 2, '应匹配 2 个站外链接');
+  extLinks.forEach((a) => {
+    assert.equal(a.getAttribute('target'), '_blank', '站外链接必须新标签打开: ' + a.href);
+    assert.ok((a.getAttribute('rel') || '').includes('noopener'));
+    assert.ok((a.getAttribute('rel') || '').includes('noreferrer'));
+  });
+
+  const internalRel = el.querySelector('a[href="/kb/doc/1"]');
+  const internalSameOrigin = el.querySelector('a[href="https://example.com/about"]');
+  const anchorLink = el.querySelector('a[href="#sec1"]');
+  assert.notEqual(internalRel.getAttribute('target'), '_blank');
+  assert.notEqual(internalSameOrigin.getAttribute('target'), '_blank');
+  assert.notEqual(anchorLink.getAttribute('target'), '_blank');
+});

@@ -293,3 +293,81 @@ test('富文本粘贴纯空白/NBSP 强调节点不输出裸 ** **，且将边�
   assert.ok(!healed.includes('**\u00A0**'), '重序列化存量 **\\u00A0** 应自愈清空');
   assert.ok(healed.includes('**原文片段**'));
 });
+
+test('嵌套无序/有序/任务列表多级缩进往返解析与序列化不丢失层级（v1.0.17 回归）', () => {
+  const nestedMd = [
+    '- 通过过级，锻炼自己的学习力',
+    '  - 学习力是学习其他能力的元能力',
+    '  - 是一种思维、看待世界的方式',
+    '- 进入名人堂，开启三级后四条路径',
+    '- 打开更多可能性',
+    '  - 全国共拆 - 从技能点到拆书课',
+    '  - 运营 - 从零培养领导力',
+    '  - 思维 - 深入学习思维模型的契机',
+  ].join('\n');
+
+  const doc = markdownToTiptapDoc(nestedMd);
+  assert.equal(doc.content.length, 1);
+  const topList = doc.content[0];
+  assert.equal(topList.type, 'bulletList');
+  assert.equal(topList.content.length, 3, '顶层应有 3 个列表项');
+  assert.equal(topList.content[0].content.length, 2, '第 1 项应包含段落 + 子列表');
+  assert.equal(topList.content[0].content[1].type, 'bulletList');
+  assert.equal(topList.content[0].content[1].content.length, 2, '第 1 项子列表应有 2 项');
+  assert.equal(topList.content[2].content[1].content.length, 3, '第 3 项子列表应有 3 项');
+
+  // 移除 rawSlice 锚点强制走 serializeBlockNode 全量重序列化
+  const cloned = JSON.parse(JSON.stringify(doc));
+  cloned.content[0].attrs = {};
+  const reserialized = tiptapDocToMarkdown(cloned, nestedMd, true).trim();
+  assert.equal(reserialized, nestedMd, '重序列化后的嵌套列表缩进必须 100% 保持层级');
+});
+
+test('普通段落中单独输入的 - / * / + / 1. 转义防误判为列表，且往返还原原文（v1.0.17 回归）', () => {
+  const doc = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: '-' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: '- 普通文本' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: '1. 非列表文本' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: '正常加粗', marks: [{ type: 'bold' }] }] },
+    ],
+  };
+  const md = tiptapDocToMarkdown(doc, '', true);
+  assert.ok(md.includes('\\-'), '独立 - 应转义为 \\-: ' + JSON.stringify(md));
+  assert.ok(md.includes('\\- 普通文本'));
+  assert.ok(md.includes('1\\. 非列表文本'));
+  assert.ok(md.includes('**正常加粗**'), '正常加粗不应被误转义');
+
+  const reparsed = markdownToTiptapDoc(md);
+  assert.equal(reparsed.content[0].type, 'paragraph');
+  assert.equal(reparsed.content[0].content[0].text, '-');
+  assert.equal(reparsed.content[1].type, 'paragraph');
+  assert.equal(reparsed.content[1].content[0].text, '- 普通文本');
+  assert.equal(reparsed.content[2].type, 'paragraph');
+  assert.equal(reparsed.content[2].content[0].text, '1. 非列表文本');
+});
+
+test('段落间主动保留的额外空行三态往返保真，不影响标准单空行段落（v1.0.17 回归）', () => {
+  // 标准单空行保持 2 个节点
+  const normalDoc = markdownToTiptapDoc('第一段\n\n第二段');
+  assert.equal(normalDoc.content.length, 2);
+
+  // 编辑态插入 1 个空段落 -> 序列化为 \n\n\n -> 重新解析仍为 3 个节点
+  const withBlank = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: '第一段' }] },
+      { type: 'paragraph', content: [] },
+      { type: 'paragraph', content: [{ type: 'text', text: '第二段' }] },
+    ],
+  };
+  const serialized = tiptapDocToMarkdown(withBlank, '', true);
+  assert.equal(serialized, '第一段\n\n\n第二段');
+  const reparsed = markdownToTiptapDoc(serialized);
+  assert.equal(reparsed.content.length, 3);
+  assert.equal(reparsed.content[1].type, 'paragraph');
+  assert.deepEqual(reparsed.content[1].content, []);
+  assert.equal(tiptapDocToMarkdown(reparsed, serialized, false), serialized);
+  assert.equal(tiptapDocToMarkdown(reparsed, serialized, true), serialized);
+});
