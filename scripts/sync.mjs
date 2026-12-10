@@ -77,7 +77,7 @@ function syncMarkdownToSite(siteRoot) {
   const manifest = {
     package: pkg.name,
     version: pkg.version,
-    upstreamRepo: 'https://github.com/321being123/cunzaimarkdown',
+    upstreamRepo: 'https://github.com/321being123/cunzai-kit',
     monorepoPackage: 'packages/markdown',
     gitCommit: getGitHeadShort(),
     syncedAt: new Date().toISOString(),
@@ -112,7 +112,7 @@ function syncTableLayoutToSite(siteRoot) {
   const manifest = {
     package: pkg.name,
     version: pkg.version,
-    upstreamRepo: 'https://github.com/321being123/cunzaimarkdown',
+    upstreamRepo: 'https://github.com/321being123/cunzai-kit',
     monorepoPackage: 'packages/table-layout',
     gitCommit: getGitHeadShort(),
     syncedAt: new Date().toISOString(),
@@ -156,7 +156,7 @@ function syncPackageTarballToCsb(csbRoot, pkgDirName) {
   const manifest = {
     package: pkg.name,
     version: pkg.version,
-    upstreamRepo: 'https://github.com/321being123/cunzaimarkdown',
+    upstreamRepo: 'https://github.com/321being123/cunzai-kit',
     monorepoPackage: `packages/${pkgDirName}`,
     gitCommit: getGitHeadShort(),
     syncedAt: new Date().toISOString(),
