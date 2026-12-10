@@ -33,7 +33,12 @@ description: "收到涉及共享公共组件库 cunzai-kit（Markdown 编辑器/
      Set-Location "D:\Users\cunzai-kit"
      npm.cmd run sync:csb -- --target "<拆书帮目录或 worktree>"
      ```
-     同步后在拆书帮 `frontend/` 执行 `npm.cmd install` 与 `npm.cmd run build`，并在根目录跑 `node scripts/check-knowledge.mjs`。
+     同步后在拆书帮 `frontend/` 强制重装本地 tarball 以同步刷新 `node_modules` 与 `package-lock.json` 的 `version`/`integrity`：
+     ```powershell
+     npm.cmd install --force file:vendor/cunzai-table-layout/cunzai-table-layout.tgz file:vendor/cunzaimarkdown/cunzaimarkdown.tgz
+     npm.cmd run build
+     ```
+     并在根目录跑 `node scripts/check-knowledge.mjs`。
    - 存在小站（`portfolio-server`）：
      ```powershell
      Set-Location "D:\Users\cunzai-kit"

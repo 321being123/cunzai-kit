@@ -21,12 +21,14 @@ import {
 } from './core';
 
 export interface TableDomMeasureOptions {
-  /** 业务自定义的“不折行”类名列表（默认含 cz-table-nowrap / csb-table-nowrap） */
+  /** 业务自定义的“不折行”类名列表（默认含 cz-table-nowrap） */
   nowrapClasses?: string[];
   /** 业务自定义的“可折行链接按钮”类名（不应被视为不可拆分的原子按钮） */
   wrappableButtonClasses?: string[];
   /** 业务自定义的“徽章/标签/胶囊”类名列表 */
   badgeClasses?: string[];
+  /** 业务自定义的“等宽字体”类名列表（默认含 cz-mono） */
+  monoClasses?: string[];
   /** 退出自动计算的 CSS 选择器 */
   optOutSelector?: string;
 }
@@ -44,11 +46,12 @@ export interface NativeTableLayoutOptions
   force?: boolean;
 }
 
-const DEFAULT_NOWRAP_CLASSES = ['cz-table-nowrap', 'csb-table-nowrap'];
-const DEFAULT_WRAPPABLE_BTN_CLASSES = ['cz-table-title-link', 'csb-table-title-link'];
-const DEFAULT_BADGE_CLASSES = ['cz-badge', 'csb-badge', 'ant-tag', 'csb-entity-chip'];
+const DEFAULT_NOWRAP_CLASSES = ['cz-table-nowrap'];
+const DEFAULT_WRAPPABLE_BTN_CLASSES = ['cz-table-title-link'];
+const DEFAULT_BADGE_CLASSES = ['cz-badge', 'ant-tag'];
+const DEFAULT_MONO_CLASSES = ['cz-mono'];
 export const DEFAULT_OPT_OUT_SELECTOR =
-  '[data-cz-auto-width="off"], [data-csb-auto-width="off"], .cz-table-no-autowidth, .csb-table-no-autowidth';
+  '[data-cz-auto-width="off"], .cz-table-no-autowidth';
 
 const MAX_SAMPLED_ROWS = 60;
 const WIDTH_CHANGE_HYSTERESIS_PX = 2;
@@ -93,6 +96,7 @@ export function normalizeMeasureOptions(opts?: TableDomMeasureOptions) {
       ? opts.wrappableButtonClasses
       : DEFAULT_WRAPPABLE_BTN_CLASSES,
     badgeClasses: opts?.badgeClasses?.length ? opts.badgeClasses : DEFAULT_BADGE_CLASSES,
+    monoClasses: opts?.monoClasses?.length ? opts.monoClasses : DEFAULT_MONO_CLASSES,
     optOutSelector: opts?.optOutSelector || DEFAULT_OPT_OUT_SELECTOR,
   };
 }
@@ -158,10 +162,15 @@ export function estimateLongestUnbreakableToken(text: string, font: string): num
   return maxW;
 }
 
-function resolveElementFont(el: HTMLElement, inheritedFont: string, monoFont: string): string {
+function resolveElementFont(
+  el: HTMLElement,
+  inheritedFont: string,
+  monoFont: string,
+  monoClasses: string[]
+): string {
   let font = inheritedFont;
   const tag = el.tagName;
-  if (tag === 'CODE' || el.classList.contains('csb-mono') || el.classList.contains('cz-mono')) {
+  if (tag === 'CODE' || hasAnyClass(el, monoClasses)) {
     font = monoFont;
   }
   const inlineSize = parseStylePx(el.style?.fontSize);
@@ -295,7 +304,7 @@ export function measureInlineNode(
     return { singleWidth: 0, atomicWidth: 0 };
   }
 
-  const nextFont = resolveElementFont(el, font, monoFont);
+  const nextFont = resolveElementFont(el, font, monoFont, measureCfg.monoClasses);
 
   if (cls.contains('anticon') || tag === 'SVG') {
     return { singleWidth: 16, atomicWidth: 16 };
@@ -464,7 +473,7 @@ export function measureCellElement(
       return;
     }
 
-    const nextFont = resolveElementFont(container, font, monoFont);
+    const nextFont = resolveElementFont(container, font, monoFont, measureCfg.monoClasses);
 
     if (container !== td) {
       const explicitMinW = parseStylePx(container.style?.minWidth);
@@ -622,8 +631,10 @@ export function measureHeaderContentWidth(
   return Math.ceil(width);
 }
 
-function readAttrKind(el: Element): ColumnSemanticKind | undefined {
-  const raw = el.getAttribute('data-cz-col-kind') || el.getAttribute('data-csb-col-kind');
+function readAttrKind(el: Element, attrPrefix = 'cz'): ColumnSemanticKind | undefined {
+  const raw =
+    el.getAttribute(`data-${attrPrefix}-col-kind`) ||
+    (attrPrefix !== 'cz' ? el.getAttribute('data-cz-col-kind') : null);
   if (
     raw === 'chrome' ||
     raw === 'compact' ||
@@ -642,10 +653,11 @@ export function inferColumnKind(
   headerText: string,
   cellStatsList: CellWalkStats[],
   hasEllipsisCell: boolean,
-  measureCfg: ReturnType<typeof normalizeMeasureOptions>
+  measureCfg: ReturnType<typeof normalizeMeasureOptions>,
+  attrPrefix = 'cz'
 ): ColumnSemanticKind {
   if (th) {
-    const explicit = readAttrKind(th);
+    const explicit = readAttrKind(th, attrPrefix);
     if (explicit) return explicit;
     if (
       th.classList.contains('ant-table-selection-column') ||

@@ -1,47 +1,47 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>拆书帮 · 全局表格内容自适应最小行高列宽算法 · 交互演示</title>
+  <title>cunzai-table-layout · 全局表格内容自适应最小行高列宽算法 · 交互演示</title>
   <style>
     :root {
-      --csb-bg-canvas: #FDFBF7;
-      --csb-bg-surface: #FFFFFF;
-      --csb-bg-subtle: #F8F3E9;
-      --csb-brand-primary: #A5342A;
-      --csb-brand-soft: #FBF1EE;
-      --csb-brand-border: #EAD1CA;
-      --csb-text-primary: #2A2320;
-      --csb-text-body: #3F3530;
-      --csb-text-secondary: #74685E;
-      --csb-border-base: #E7DDCD;
-      --csb-border-subtle: #EFE8DC;
-      --csb-success: #15803D;
-      --csb-success-soft: #F0FDF4;
-      --csb-success-border: #BBF7D0;
-      --csb-processing: #1D4ED8;
-      --csb-processing-soft: #EFF6FF;
-      --csb-processing-border: #BFDBFE;
-      --csb-warning: #B45309;
-      --csb-warning-soft: #FFFBEB;
-      --csb-warning-border: #FDE68A;
-      --csb-danger: #B91C1C;
-      --csb-danger-soft: #FEF2F2;
-      --csb-danger-border: #FECACA;
-      --csb-neutral: #475569;
-      --csb-neutral-soft: #F1F5F9;
-      --csb-neutral-border: #E2E8F0;
-      --csb-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
-      --csb-font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
+      --cz-bg-canvas: #FDFBF7;
+      --cz-bg-surface: #FFFFFF;
+      --cz-bg-subtle: #F8F3E9;
+      --cz-brand-primary: #A5342A;
+      --cz-brand-soft: #FBF1EE;
+      --cz-brand-border: #EAD1CA;
+      --cz-text-primary: #2A2320;
+      --cz-text-body: #3F3530;
+      --cz-text-secondary: #74685E;
+      --cz-border-base: #E7DDCD;
+      --cz-border-subtle: #EFE8DC;
+      --cz-success: #15803D;
+      --cz-success-soft: #F0FDF4;
+      --cz-success-border: #BBF7D0;
+      --cz-processing: #1D4ED8;
+      --cz-processing-soft: #EFF6FF;
+      --cz-processing-border: #BFDBFE;
+      --cz-warning: #B45309;
+      --cz-warning-soft: #FFFBEB;
+      --cz-warning-border: #FDE68A;
+      --cz-danger: #B91C1C;
+      --cz-danger-soft: #FEF2F2;
+      --cz-danger-border: #FECACA;
+      --cz-neutral: #475569;
+      --cz-neutral-soft: #F1F5F9;
+      --cz-neutral-border: #E2E8F0;
+      --cz-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+      --cz-font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, Consolas, monospace;
     }
 
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: var(--csb-bg-canvas);
-      color: var(--csb-text-body);
-      font-family: var(--csb-font-sans);
+      background: var(--cz-bg-canvas);
+      color: var(--cz-text-body);
+      font-family: var(--cz-font-sans);
       font-size: 14px;
       line-height: 1.6;
     }
@@ -53,8 +53,8 @@
     }
 
     .header-card {
-      background: var(--csb-bg-surface);
-      border: 1px solid var(--csb-border-base);
+      background: var(--cz-bg-surface);
+      border: 1px solid var(--cz-border-base);
       border-radius: 8px;
       padding: 20px 24px;
       margin-bottom: 16px;
@@ -65,19 +65,19 @@
       margin: 0 0 6px;
       font-size: 22px;
       font-weight: 700;
-      color: var(--csb-text-primary);
+      color: var(--cz-text-primary);
       line-height: 1.35;
     }
 
     .subtitle {
       margin: 0;
-      color: var(--csb-text-secondary);
+      color: var(--cz-text-secondary);
       font-size: 13.5px;
     }
 
     .controls-card {
-      background: var(--csb-bg-surface);
-      border: 1px solid var(--csb-border-base);
+      background: var(--cz-bg-surface);
+      border: 1px solid var(--cz-border-base);
       border-radius: 8px;
       padding: 16px 20px;
       margin-bottom: 16px;
@@ -95,15 +95,15 @@
 
     .control-label {
       font-weight: 600;
-      color: var(--csb-text-primary);
+      color: var(--cz-text-primary);
       margin-right: 4px;
       white-space: nowrap;
     }
 
     .pill {
-      border: 1px solid var(--csb-border-base);
-      background: var(--csb-bg-surface);
-      color: var(--csb-text-body);
+      border: 1px solid var(--cz-border-base);
+      background: var(--cz-bg-surface);
+      color: var(--cz-text-body);
       border-radius: 6px;
       padding: 6px 12px;
       font-size: 13px;
@@ -112,14 +112,14 @@
     }
 
     .pill:hover {
-      border-color: var(--csb-brand-border);
-      background: var(--csb-brand-soft);
-      color: var(--csb-brand-primary);
+      border-color: var(--cz-brand-border);
+      background: var(--cz-brand-soft);
+      color: var(--cz-brand-primary);
     }
 
     .pill.active {
-      background: var(--csb-brand-primary);
-      border-color: var(--csb-brand-primary);
+      background: var(--cz-brand-primary);
+      border-color: var(--cz-brand-primary);
       color: #fff;
       font-weight: 600;
     }
@@ -134,16 +134,16 @@
 
     input[type="range"] {
       flex: 1;
-      accent-color: var(--csb-brand-primary);
+      accent-color: var(--cz-brand-primary);
       cursor: pointer;
     }
 
     .width-readout {
-      font-family: var(--csb-font-mono);
+      font-family: var(--cz-font-mono);
       font-weight: 600;
-      color: var(--csb-brand-primary);
-      background: var(--csb-brand-soft);
-      border: 1px solid var(--csb-brand-border);
+      color: var(--cz-brand-primary);
+      background: var(--cz-brand-soft);
+      border: 1px solid var(--cz-brand-border);
       border-radius: 6px;
       padding: 2px 10px;
       font-variant-numeric: tabular-nums;
@@ -158,37 +158,37 @@
     }
 
     .metric-card {
-      background: var(--csb-bg-surface);
-      border: 1px solid var(--csb-border-base);
+      background: var(--cz-bg-surface);
+      border: 1px solid var(--cz-border-base);
       border-radius: 8px;
       padding: 14px 16px;
     }
 
     .metric-title {
       font-size: 12px;
-      color: var(--csb-text-secondary);
+      color: var(--cz-text-secondary);
       margin-bottom: 4px;
     }
 
     .metric-val {
       font-size: 24px;
       font-weight: 700;
-      color: var(--csb-text-primary);
+      color: var(--cz-text-primary);
       font-variant-numeric: tabular-nums;
       line-height: 1.25;
     }
 
-    .metric-val.good { color: var(--csb-success); }
-    .metric-val.brand { color: var(--csb-brand-primary); }
+    .metric-val.good { color: var(--cz-success); }
+    .metric-val.brand { color: var(--cz-brand-primary); }
     .metric-sub {
       font-size: 12px;
-      color: var(--csb-text-secondary);
+      color: var(--cz-text-secondary);
       margin-top: 3px;
     }
 
     .panel {
-      background: var(--csb-bg-surface);
-      border: 1px solid var(--csb-border-base);
+      background: var(--cz-bg-surface);
+      border: 1px solid var(--cz-border-base);
       border-radius: 8px;
       padding: 16px 20px 20px;
       margin-bottom: 18px;
@@ -207,7 +207,7 @@
     .panel-title {
       font-size: 16px;
       font-weight: 700;
-      color: var(--csb-text-primary);
+      color: var(--cz-text-primary);
       display: flex;
       align-items: center;
       gap: 8px;
@@ -215,11 +215,11 @@
 
     .panel-desc {
       font-size: 12.5px;
-      color: var(--csb-text-secondary);
+      color: var(--cz-text-secondary);
     }
 
     .viewport-frame {
-      border: 2px dashed var(--csb-brand-border);
+      border: 2px dashed var(--cz-brand-border);
       border-radius: 8px;
       background: #fff;
       overflow-x: auto;
@@ -236,16 +236,16 @@
       border-spacing: 0;
       font-size: 14px;
       line-height: 1.55;
-      color: var(--csb-text-body);
+      color: var(--cz-text-body);
     }
 
     table.demo-table th {
-      background: var(--csb-bg-subtle);
-      color: var(--csb-text-secondary);
+      background: var(--cz-bg-subtle);
+      color: var(--cz-text-secondary);
       font-weight: 600;
       text-align: left;
       padding: 10px 12px;
-      border-bottom: 1px solid var(--csb-border-base);
+      border-bottom: 1px solid var(--cz-border-base);
       white-space: nowrap;
       vertical-align: middle;
     }
@@ -257,7 +257,7 @@
 
     table.demo-table td {
       padding: 10px 12px;
-      border-bottom: 1px solid var(--csb-border-subtle);
+      border-bottom: 1px solid var(--cz-border-subtle);
       vertical-align: top;
       overflow-wrap: break-word;
       word-break: break-word;
@@ -276,22 +276,22 @@
     }
 
     .col-meta-chip {
-      background: var(--csb-bg-subtle);
-      border: 1px solid var(--csb-border-base);
+      background: var(--cz-bg-subtle);
+      border: 1px solid var(--cz-border-base);
       border-radius: 4px;
       padding: 2px 8px;
-      font-family: var(--csb-font-mono);
-      color: var(--csb-text-primary);
+      font-family: var(--cz-font-mono);
+      color: var(--cz-text-primary);
     }
 
     .col-meta-chip span.kind {
-      color: var(--csb-brand-primary);
-      font-family: var(--csb-font-sans);
+      color: var(--cz-brand-primary);
+      font-family: var(--cz-font-sans);
       margin-left: 4px;
     }
 
     /* 业务组件还原 */
-    .csb-badge {
+    .cz-badge {
       display: inline-flex;
       align-items: center;
       padding: 1px 8px;
@@ -300,26 +300,26 @@
       font-weight: 500;
       line-height: 20px;
       white-space: nowrap;
-      border: 1px solid var(--csb-neutral-border);
-      background: var(--csb-neutral-soft);
-      color: var(--csb-neutral);
+      border: 1px solid var(--cz-neutral-border);
+      background: var(--cz-neutral-soft);
+      color: var(--cz-neutral);
     }
-    .csb-badge.success { background: var(--csb-success-soft); color: var(--csb-success); border-color: var(--csb-success-border); }
-    .csb-badge.processing { background: var(--csb-processing-soft); color: var(--csb-processing); border-color: var(--csb-processing-border); }
-    .csb-badge.warning { background: var(--csb-warning-soft); color: var(--csb-warning); border-color: var(--csb-warning-border); }
-    .csb-badge.danger { background: var(--csb-danger-soft); color: var(--csb-danger); border-color: var(--csb-danger-border); }
-    .csb-badge.brand { background: var(--csb-brand-soft); color: var(--csb-brand-primary); border-color: var(--csb-brand-border); }
+    .cz-badge.success { background: var(--cz-success-soft); color: var(--cz-success); border-color: var(--cz-success-border); }
+    .cz-badge.processing { background: var(--cz-processing-soft); color: var(--cz-processing); border-color: var(--cz-processing-border); }
+    .cz-badge.warning { background: var(--cz-warning-soft); color: var(--cz-warning); border-color: var(--cz-warning-border); }
+    .cz-badge.danger { background: var(--cz-danger-soft); color: var(--cz-danger); border-color: var(--cz-danger-border); }
+    .cz-badge.brand { background: var(--cz-brand-soft); color: var(--cz-brand-primary); border-color: var(--cz-brand-border); }
 
-    .csb-num { font-variant-numeric: tabular-nums; }
-    .csb-nowrap { white-space: nowrap; word-break: keep-all; }
-    .csb-mono { font-family: var(--csb-font-mono); font-size: 12px; color: var(--csb-text-secondary); }
-    .csb-title-link { color: #8C3A2E; font-weight: 500; cursor: pointer; }
-    .csb-btn-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
-    .csb-btn-group.wrap { flex-wrap: wrap; }
-    .csb-btn {
-      border: 1px solid var(--csb-border-base);
+    .cz-num { font-variant-numeric: tabular-nums; }
+    .cz-nowrap { white-space: nowrap; word-break: keep-all; }
+    .cz-mono { font-family: var(--cz-font-mono); font-size: 12px; color: var(--cz-text-secondary); }
+    .cz-title-link { color: #8C3A2E; font-weight: 500; cursor: pointer; }
+    .cz-btn-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+    .cz-btn-group.wrap { flex-wrap: wrap; }
+    .cz-btn {
+      border: 1px solid var(--cz-border-base);
       background: #fff;
-      color: var(--csb-text-body);
+      color: var(--cz-text-body);
       border-radius: 5px;
       padding: 2px 9px;
       font-size: 12.5px;
@@ -327,23 +327,23 @@
       white-space: nowrap;
       cursor: pointer;
     }
-    .csb-btn.danger { color: var(--csb-danger); border-color: var(--csb-danger-border); }
-    .csb-divider { display: inline-block; width: 1px; height: 14px; background: var(--csb-border-base); margin: 0 2px; }
-    .csb-tags-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
-    .csb-cell-editable {
+    .cz-btn.danger { color: var(--cz-danger); border-color: var(--cz-danger-border); }
+    .cz-divider { display: inline-block; width: 1px; height: 14px; background: var(--cz-border-base); margin: 0 2px; }
+    .cz-tags-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
+    .cz-cell-editable {
       outline: none;
       border-radius: 3px;
     }
-    .csb-cell-editable:focus {
+    .cz-cell-editable:focus {
       background: #FFFBEB;
       box-shadow: 0 0 0 2px #FDE68A;
     }
 
     .tip-note {
       font-size: 12.5px;
-      color: var(--csb-text-secondary);
-      background: var(--csb-bg-subtle);
-      border-left: 3px solid var(--csb-brand-primary);
+      color: var(--cz-text-secondary);
+      background: var(--cz-bg-subtle);
+      border-left: 3px solid var(--cz-brand-primary);
       padding: 8px 12px;
       border-radius: 0 6px 6px 0;
     }
@@ -354,7 +354,7 @@
     <div class="header-card">
       <h1>全局表格内容自适应最小行高列宽算法 · 实时交互演示</h1>
       <p class="subtitle">
-        直接运行与仓库 <code>frontend/src/utils/tableAutoColumnWidth.ts</code> 同源的 6 阶段核心算法（Canvas 2D 字体测量 + L4 临界路径行高凸松弛 + 离散跨行松弛精调 + 两级盈余美观分配）。支持切换场景、拖动容器宽度、直接点击单元格改字实时观察列宽与行高变化。
+        直接运行与仓库 <code>packages/table-layout/src/core.ts</code> 同源的 6 阶段核心算法（Canvas 2D 字体测量 + L4 临界路径行高凸松弛 + 离散跨行松弛精调 + 两级盈余美观分配）。支持切换场景、拖动容器宽度、直接点击单元格改字实时观察列宽与行高变化。
       </p>
     </div>
 
@@ -410,7 +410,7 @@
       <div class="panel-head">
         <div class="panel-title">
           <span>新版 · 全局内容自适应最小行高算法</span>
-          <span id="new-regime-badge" class="csb-badge success">optimal-fit</span>
+          <span id="new-regime-badge" class="cz-badge success">optimal-fit</span>
         </div>
         <span id="new-summary" class="panel-desc"></span>
       </div>
@@ -423,7 +423,7 @@
       <div class="panel-head">
         <div class="panel-title">
           <span>旧版对比 · 传统均分 / 静态硬编码列宽</span>
-          <span class="csb-badge danger">对照基线</span>
+          <span class="cz-badge danger">对照基线</span>
         </div>
         <span id="legacy-summary" class="panel-desc">相同数据与相同容器宽度下的传统表格表现</span>
       </div>
@@ -433,7 +433,7 @@
 
   <script>
     // =========================================================================
-    // 1. 与 frontend/src/utils/tableAutoColumnWidth.ts 完全同源的核心算法
+    // 1. 与 packages/table-layout/src/core.ts 完全同源的核心算法
     // =========================================================================
     const canvas = document.createElement('canvas');
     const ctx2d = canvas.getContext('2d');
@@ -721,7 +721,7 @@
     }
 
     // =========================================================================
-    // 2. 七大典型演示场景（还原拆书帮真实业务数据形态）
+    // 2. 七大典型演示场景（还原cunzai-table-layout真实业务数据形态）
     // =========================================================================
     const SCENARIOS = [
       {
@@ -733,16 +733,16 @@
           { title: '编号', kind: 'compact', key: 'id' },
           { title: '类型', kind: 'compact', key: 'type', badge: true },
           { title: '标题与来源页面', kind: 'text', key: 'title', subKey: 'path', editable: true },
-          { title: '提交人与分舵上下文', kind: 'text', key: 'author', subKey: 'rudder' },
+          { title: '提交人与团队上下文', kind: 'text', key: 'author', subKey: 'rudder' },
           { title: '状态', kind: 'compact', key: 'status', badge: true },
           { title: '提交时间', kind: 'nowrap', key: 'time' },
           { title: '操作', kind: 'action', key: 'action', buttons: ['处理'] },
         ],
         rows: [
-          { id: '132', type: '缺陷|danger', title: '表格经常出现列被挤压导致行内容反复换行，整行高度非常高，但是别的列空空的', path: '/hq/feedback', author: '张明', rudder: '北京朝阳分舵 · 舵主', status: '待处理|processing', time: '2026-12-09 18:30' },
-          { id: '131', type: '需求|processing', title: '希望实现全站表格行宽自动按内容计算，兼顾内容少、列数少和内容多时的行高最小化', path: '/branch/members', author: '李芳', rudder: '上海徐汇分舵 · 教育长老', status: '处理中|warning', time: '2026-12-09 16:12' },
-          { id: '130', type: '需求|processing', title: '广场公开文章新增点赞按钮与内容指标看板统计（一期灰度）', path: '/kb/plaza', author: '王强', rudder: '深圳南山分舵 · 会员', status: '已上线|success', time: '2026-12-08 21:05' },
-          { id: '129', type: '优化|brand', title: '移动端查看长表格时取消固定右列粘滞遮挡，改为容器内平滑横滑浏览', path: '/hq/rudders', author: '赵雪', rudder: '杭州西湖分舵 · 副舵主', status: '已验收|success', time: '2026-12-07 11:40' },
+          { id: '132', type: '缺陷|danger', title: '表格经常出现列被挤压导致行内容反复换行，整行高度非常高，但是别的列空空的', path: '/hq/feedback', author: '张明', rudder: '华北区演示团队 · 负责人', status: '待处理|processing', time: '2026-12-09 18:30' },
+          { id: '131', type: '需求|processing', title: '希望实现全站表格行宽自动按内容计算，兼顾内容少、列数少和内容多时的行高最小化', path: '/branch/members', author: '李芳', rudder: '华东区演示团队 · 审核员', status: '处理中|warning', time: '2026-12-09 16:12' },
+          { id: '130', type: '需求|processing', title: '广场公开文章新增点赞按钮与内容指标看板统计（一期灰度）', path: '/kb/plaza', author: '王强', rudder: '华南区演示团队 · 会员', status: '已上线|success', time: '2026-12-08 21:05' },
+          { id: '129', type: '优化|brand', title: '移动端查看长表格时取消固定右列粘滞遮挡，改为容器内平滑横滑浏览', path: '/hq/rudders', author: '赵雪', rudder: '华东二组 · 协办人', status: '已验收|success', time: '2026-12-07 11:40' },
         ],
       },
       {
@@ -752,13 +752,13 @@
         legacyWidths: [320, 320, 320],
         columns: [
           { title: 'ID', kind: 'compact', key: 'id' },
-          { title: '分舵名称', kind: 'text', key: 'name', editable: true },
+          { title: '团队名称', kind: 'text', key: 'name', editable: true },
           { title: '操作', kind: 'action', key: 'action', buttons: ['编辑', '详情'] },
         ],
         rows: [
-          { id: '12', name: '北京朝阳分舵' },
-          { id: '18', name: '上海徐汇分舵' },
-          { id: '25', name: '成都高新分舵' },
+          { id: '12', name: '华北区演示团队' },
+          { id: '18', name: '华东区演示团队' },
+          { id: '25', name: '西南区演示团队' },
         ],
       },
       {
@@ -790,7 +790,7 @@
         ],
         rows: [
           { level: 'TF2-4|processing', noteI: '用自己的语言重述非暴力沟通四要素：观察事实、表达感受、明确需要、提出具体请求', noteA2: '下周三例会与研发同学同步排期冲突时，先陈述延迟事实与担忧，再共同约定新交付节点', status: '通过|success' },
-          { level: 'TF3-3|warning', noteI: '拆解《思考，快与慢》中系统1直觉偏误的触发条件，并结合现场案例说明防偏清单用法', noteA2: '在周五分舵季度复盘前用事前验尸法列出 3 个最可能导致招新滑坡的风险点并设预警值', status: '待评审|processing' },
+          { level: 'TF3-3|warning', noteI: '拆解《思考，快与慢》中系统1直觉偏误的触发条件，并结合现场案例说明防偏清单用法', noteA2: '在周五团队季度复盘前用事前验尸法列出 3 个最可能导致招新滑坡的风险点并设预警值', status: '待评审|processing' },
         ],
       },
       {
@@ -800,17 +800,17 @@
         legacyWidths: [80, 180, 480, 120],
         columns: [
           { title: '序号', kind: 'compact', key: 'idx' },
-          { title: '拆书活动主题（高频长文）', kind: 'text', key: 'topic', editable: true },
+          { title: '专题活动主题（高频长文）', kind: 'text', key: 'topic', editable: true },
           { title: '备注（仅第 1 行超长离群）', kind: 'text', key: 'remark', editable: true },
           { title: '日期', kind: 'nowrap', key: 'date' },
         ],
         rows: [
-          { idx: '1', topic: '2026春季北京朝阳分舵《高效能人士的七个习惯》进阶练级场', remark: '这是一条非常罕见的超长异常历史导入备注：包含原始小鹅通订单流水号、跨分舵嘉宾联席致辞安排、现场投影转接头与茶歇物资清单以及会后照片墙归档负责人联络方式等大量一次性附注说明。', date: '2026-12-09' },
-          { idx: '2', topic: '2026春季北京朝阳分舵《非暴力沟通》职场专题拆书课', remark: '正常', date: '2026-12-08' },
-          { idx: '3', topic: '2026春季上海徐汇分舵《原则》决策思维实战共创营', remark: '无', date: '2026-12-07' },
-          { idx: '4', topic: '2026春季深圳南山分舵《刻意练习》一二级拆书家带教场', remark: '正常', date: '2026-12-06' },
-          { idx: '5', topic: '2026春季杭州西湖分舵《金字塔原理》结构化表达工作坊', remark: '无', date: '2026-12-05' },
-          { idx: '6', topic: '2026春季成都高新分舵《认知觉醒》新手 RIA 入门体验场', remark: '正常', date: '2026-12-04' },
+          { idx: '1', topic: '2026春季华北区演示团队《高效能人士的七个习惯》进阶练级场', remark: '这是一条非常罕见的超长异常历史导入备注：包含原始小鹅通订单流水号、跨团队嘉宾联席致辞安排、现场投影转接头与茶歇物资清单以及会后照片墙归档负责人联络方式等大量一次性附注说明。', date: '2026-12-09' },
+          { idx: '2', topic: '2026春季华北区演示团队《非暴力沟通》职场专题公开课', remark: '正常', date: '2026-12-08' },
+          { idx: '3', topic: '2026春季华东区演示团队《原则》决策思维实战共创营', remark: '无', date: '2026-12-07' },
+          { idx: '4', topic: '2026春季华南区演示团队《刻意练习》一二级成员带教场', remark: '正常', date: '2026-12-06' },
+          { idx: '5', topic: '2026春季华东二组《金字塔原理》结构化表达工作坊', remark: '无', date: '2026-12-05' },
+          { idx: '6', topic: '2026春季西南区演示团队《认知觉醒》新手 RIA 入门体验场', remark: '正常', date: '2026-12-04' },
         ],
       },
       {
@@ -820,14 +820,14 @@
         legacyWidths: [80, 140, 260, 260, 220],
         columns: [
           { title: 'ID', kind: 'compact', key: 'id' },
-          { title: '分舵名称', kind: 'text', key: 'name' },
+          { title: '团队名称', kind: 'text', key: 'name' },
           { title: '已授权评审员（多标签折行）', kind: 'text', key: 'tags', tags: true },
-          { title: '分舵简介', kind: 'text', key: 'desc', editable: true },
-          { title: '操作', kind: 'action', key: 'action', buttons: ['班子任免', '编辑', '|', '删除分舵'] },
+          { title: '团队简介', kind: 'text', key: 'desc', editable: true },
+          { title: '操作', kind: 'action', key: 'action', buttons: ['班子任免', '编辑', '|', '删除团队'] },
         ],
         rows: [
-          { id: '101', name: '北京朝阳分舵', tags: ['张三', '李四', '王五', '赵六', '钱七', '孙八', '周九', '吴十'], desc: '华北区核心示范分舵，每周固定举办 2 场线下练级场与 1 场主题拆书课' },
-          { id: '102', name: '上海徐汇分舵', tags: ['陈一', '林二', '黄三', '郑四', '何五'], desc: '华东区标杆分舵，聚焦职场进阶与亲子沟通双主题拆书活动' },
+          { id: '101', name: '华北区演示团队', tags: ['张三', '李四', '王五', '赵六', '钱七', '孙八', '周九', '吴十'], desc: '华北区核心示范团队，每周固定举办 2 场线下练级场与 1 场主题公开课' },
+          { id: '102', name: '华东区演示团队', tags: ['陈一', '林二', '黄三', '郑四', '何五'], desc: '华东区标杆团队，聚焦职场进阶与亲子沟通双主题专题活动' },
         ],
       },
       {
@@ -837,8 +837,8 @@
         legacyWidths: [42, 42, 42, 42, 42, 42, 42, 42, 39],
         columns: [
           { title: 'ID', kind: 'compact', key: 'id' },
-          { title: '拆书家', kind: 'text', key: 'name' },
-          { title: '所属分舵', kind: 'text', key: 'rudder' },
+          { title: '成员', kind: 'text', key: 'name' },
+          { title: '所属团队', kind: 'text', key: 'rudder' },
           { title: '级别', kind: 'compact', key: 'level', badge: true },
           { title: '最近拆书书目', kind: 'text', key: 'book', editable: true },
           { title: '实录篇数', kind: 'compact', key: 'count' },
@@ -847,8 +847,8 @@
           { title: '操作', kind: 'action', key: 'action', buttons: ['详情'] },
         ],
         rows: [
-          { id: '8801', name: '林清欢', rudder: '北京朝阳分舵', level: '三级|warning', book: '《拆掉思维里的墙》与《跃迁》联合专题', count: '42 篇', expire: '2027-06-30', status: '在籍|success' },
-          { id: '8802', name: '周牧之', rudder: '上海徐汇分舵', level: '二级|processing', book: '《非暴力沟通》职场冲突化解实战', count: '19 篇', expire: '2026-12-31', status: '即将到期|warning' },
+          { id: '8801', name: '林清欢', rudder: '华北区演示团队', level: '三级|warning', book: '《拆掉思维里的墙》与《跃迁》联合专题', count: '42 篇', expire: '2027-06-30', status: '在籍|success' },
+          { id: '8802', name: '周牧之', rudder: '华东区演示团队', level: '二级|processing', book: '《非暴力沟通》职场冲突化解实战', count: '19 篇', expire: '2026-12-31', status: '即将到期|warning' },
         ],
       },
     ];
@@ -912,27 +912,27 @@
       if (col.buttons) {
         const items = col.buttons.map(b =>
           b === '|'
-            ? '<span class="csb-divider" aria-hidden="true"></span>'
-            : `<button type="button" class="csb-btn${b.includes('删') ? ' danger' : ''}">${b}</button>`
+            ? '<span class="cz-divider" aria-hidden="true"></span>'
+            : `<button type="button" class="cz-btn${b.includes('删') ? ' danger' : ''}">${b}</button>`
         ).join('');
-        return `<div class="csb-btn-group">${items}</div>`;
+        return `<div class="cz-btn-group">${items}</div>`;
       }
       if (col.tags) {
         const list = row[col.key] || [];
-        return `<div class="csb-tags-wrap">${list.map(t => `<span class="csb-badge">${t}</span>`).join('')}</div>`;
+        return `<div class="cz-tags-wrap">${list.map(t => `<span class="cz-badge">${t}</span>`).join('')}</div>`;
       }
       if (col.badge) {
         const { label, tone } = parseBadge(row[col.key]);
-        return `<span class="csb-badge ${tone}">${label}</span>`;
+        return `<span class="cz-badge ${tone}">${label}</span>`;
       }
       const val = String(row[col.key] ?? '');
-      const cls = col.kind === 'nowrap' ? 'csb-num csb-nowrap' : col.kind === 'compact' ? 'csb-num' : '';
+      const cls = col.kind === 'nowrap' ? 'cz-num cz-nowrap' : col.kind === 'compact' ? 'cz-num' : '';
       const editAttrs = editable && col.editable
-        ? ` contenteditable="true" class="csb-cell-editable ${col.subKey ? 'csb-title-link' : ''}" data-row="${rowIdx}" data-key="${col.key}" title="点击可直接编辑文字体验实时重算"`
-        : ` class="${cls}${col.subKey ? ' csb-title-link' : ''}"`;
+        ? ` contenteditable="true" class="cz-cell-editable ${col.subKey ? 'cz-title-link' : ''}" data-row="${rowIdx}" data-key="${col.key}" title="点击可直接编辑文字体验实时重算"`
+        : ` class="${cls}${col.subKey ? ' cz-title-link' : ''}"`;
       let html = `<div${editAttrs}>${val}</div>`;
       if (col.subKey && row[col.subKey]) {
-        html += `<div class="csb-mono">${row[col.subKey]}</div>`;
+        html += `<div class="cz-mono">${row[col.subKey]}</div>`;
       }
       return html;
     }
@@ -1025,7 +1025,7 @@
 
       const badge = document.getElementById('new-regime-badge');
       badge.textContent = `${result.regime} · ${result.totalWidth}px`;
-      badge.className = 'csb-badge ' + (result.regime === 'spacious' ? 'success' : result.regime === 'optimal-fit' ? 'processing' : 'warning');
+      badge.className = 'cz-badge ' + (result.regime === 'spacious' ? 'success' : result.regime === 'optimal-fit' ? 'processing' : 'warning');
       document.getElementById('new-summary').textContent =
         `估算离散总行数：${result.estimatedTotalRowLines} 行 · 实测渲染高度：${newH}px`;
       document.getElementById('legacy-summary').textContent =

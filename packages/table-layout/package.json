@@ -1,6 +1,6 @@
 {
   "name": "cunzai-table-layout",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Zero-dependency content-adaptive minimal-height table column width algorithm with native HTML table, Ant Design 5 and React adapters",
   "license": "MIT",
   "type": "module",

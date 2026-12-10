@@ -2118,14 +2118,32 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
   // 托管编辑态表格 NodeView：colgroup 置于 contentDOM(tbody) 外，完全不干扰 ProseMirror 选区/IME/Markdown 往返
   const editorTableReflowSet = new Set();
+  function computeTableStructureSig(tblNode) {
+    if (!tblNode) return '';
+    const rows = [];
+    for (let r = 0; r < tblNode.childCount; r += 1) {
+      const row = tblNode.child(r);
+      const cells = [];
+      for (let c = 0; c < row.childCount; c += 1) {
+        const cell = row.child(c);
+        const cs = (cell.attrs && cell.attrs.colspan) || 1;
+        const rs = (cell.attrs && cell.attrs.rowspan) || 1;
+        cells.push(cell.type.name + ':' + cs + 'x' + rs);
+      }
+      rows.push(cells.join(','));
+    }
+    return rows.join('|');
+  }
+
   const AutoWidthTable = TiptapVendor.Table.extend({
     addNodeView() {
       return ({ node: initNode, editor }) => {
         let currentNode = initNode;
-        let lastRowCount = initNode.childCount;
-        let lastColCount = initNode.firstChild ? initNode.firstChild.childCount : 0;
+        let lastStructureSig = computeTableStructureSig(initNode);
         let dirtyLayout = false;
         let rafToken = null;
+        let rafIsTimer = false;
+        let pendingForce = false;
 
         const wrap = document.createElement('div');
         wrap.className = 'se-table-wrap';
@@ -2140,10 +2158,19 @@ export function createMarkdownEditor(hostEl, options = {}) {
         const isCursorInsideThisTable = () => {
           try {
             if (!editor || !editor.view || !editor.view.hasFocus()) return false;
-            const domAt = editor.view.domAtPos(editor.state.selection.from);
+            const sel = editor.state.selection;
+            const domAt = editor.view.domAtPos(sel.from);
             let n = domAt && domAt.node;
             if (n && n.nodeType === 3) n = n.parentElement;
-            return !!(n && table.contains(n));
+            if (n && table.contains(n)) return true;
+            // 兼容整表处于 NodeSelection 时 domAtPos 指向父容器 + offset
+            if (n && n.childNodes && domAt.offset != null) {
+              const child = n.childNodes[domAt.offset];
+              if (child && (child === wrap || child === table || (child.contains && child.contains(table)))) {
+                return true;
+              }
+            }
+            return false;
           } catch {
             return false;
           }
@@ -2151,30 +2178,41 @@ export function createMarkdownEditor(hostEl, options = {}) {
 
         const runReflow = (force) => {
           rafToken = null;
+          rafIsTimer = false;
+          const effectiveForce = !!(force || pendingForce);
+          pendingForce = false;
           if (destroyed || !wrap.isConnected || !table.isConnected) return;
-          if (!force && isComposing) {
+          if (!effectiveForce && isComposing) {
             dirtyLayout = true;
             return;
           }
           const cw = wrap.clientWidth || (wysiwygMount && wysiwygMount.clientWidth) || 0;
           if (cw <= 0) return;
           try {
-            layoutNativeHtmlTable(table, {
+            const res = layoutNativeHtmlTable(table, {
               containerWidth: cw,
               targetColgroup: colgroup,
               emptyCellMinWidth: 96,
-              force: !!force,
+              force: effectiveForce,
             });
             dirtyLayout = false;
+            // 若当前表格处于激活态，列宽重排后同步刷新悬浮工具栏与边缘 + 手柄坐标
+            if (res && mode === 'wysiwyg' && tiptap.isActive('table') && findActiveTableElement() === table) {
+              positionTableControls();
+            }
           } catch {}
         };
 
         const scheduleReflow = (force) => {
+          if (force) pendingForce = true;
           if (rafToken != null) return;
-          const raf = typeof requestAnimationFrame === 'function'
-            ? requestAnimationFrame
-            : (cb) => setTimeout(cb, 16);
-          rafToken = raf(() => runReflow(force));
+          if (typeof requestAnimationFrame === 'function') {
+            rafIsTimer = false;
+            rafToken = requestAnimationFrame(() => runReflow(pendingForce));
+          } else {
+            rafIsTimer = true;
+            rafToken = setTimeout(() => runReflow(pendingForce), 16);
+          }
         };
 
         const flushIfDirty = () => {
@@ -2182,6 +2220,13 @@ export function createMarkdownEditor(hostEl, options = {}) {
             scheduleReflow(true);
           }
         };
+
+        const onWrapScroll = () => {
+          if (!destroyed && mode === 'wysiwyg' && tiptap.isActive('table') && findActiveTableElement() === table) {
+            positionTableControls();
+          }
+        };
+        wrap.addEventListener('scroll', onWrapScroll, { passive: true });
 
         const entry = { table, runReflow, flushIfDirty };
         editorTableReflowSet.add(entry);
@@ -2191,7 +2236,11 @@ export function createMarkdownEditor(hostEl, options = {}) {
         if (typeof ResizeObserver !== 'undefined') {
           try {
             ro = new ResizeObserver(() => {
-              if (!isComposing) scheduleReflow(false);
+              if (isComposing) {
+                dirtyLayout = true;
+              } else {
+                scheduleReflow(false);
+              }
             });
             ro.observe(wrap);
           } catch {}
@@ -2206,14 +2255,12 @@ export function createMarkdownEditor(hostEl, options = {}) {
           update(updatedNode) {
             if (updatedNode.type !== currentNode.type) return false;
             currentNode = updatedNode;
-            const nextRows = updatedNode.childCount;
-            const nextCols = updatedNode.firstChild ? updatedNode.firstChild.childCount : 0;
-            const structureChanged = nextRows !== lastRowCount || nextCols !== lastColCount;
-            lastRowCount = nextRows;
-            lastColCount = nextCols;
+            const nextStructureSig = computeTableStructureSig(updatedNode);
+            const structureChanged = nextStructureSig !== lastStructureSig;
+            lastStructureSig = nextStructureSig;
 
             if (structureChanged) {
-              // 增删行/列或粘贴新结构：立即重算
+              // 增删行/列、合并/拆分单元格、切换表头行或粘贴新结构：立即重算
               scheduleReflow(true);
             } else if (isComposing || isCursorInsideThisTable()) {
               // 连续打字或 IME 组合期间冻结列宽防光标抖动，仅记脏待失焦/离表时整理
@@ -2237,9 +2284,15 @@ export function createMarkdownEditor(hostEl, options = {}) {
           },
           destroy() {
             editorTableReflowSet.delete(entry);
+            wrap.removeEventListener('scroll', onWrapScroll);
             try { delete table.__seAutoWidthReflow; } catch {}
-            if (rafToken != null && typeof cancelAnimationFrame === 'function') {
-              cancelAnimationFrame(rafToken);
+            if (rafToken != null) {
+              if (rafIsTimer) {
+                clearTimeout(rafToken);
+              } else if (typeof cancelAnimationFrame === 'function') {
+                cancelAnimationFrame(rafToken);
+              }
+              rafToken = null;
             }
             if (ro) {
               try { ro.disconnect(); } catch {}
@@ -3819,7 +3872,19 @@ export function createMarkdownEditor(hostEl, options = {}) {
       let node = domAt && domAt.node;
       if (node && node.nodeType === 3) node = node.parentElement;
       if (node && typeof node.closest === 'function') {
-        return node.closest('table');
+        const direct = node.closest('table');
+        if (direct) return direct;
+      }
+      // 兼容整表 NodeSelection（domAt.node 指向父容器，子节点位于 domAt.offset）
+      if (node && node.childNodes && domAt.offset != null) {
+        const child = node.childNodes[domAt.offset];
+        if (child) {
+          if (child.tagName === 'TABLE') return child;
+          if (typeof child.querySelector === 'function') {
+            const nested = child.querySelector('table');
+            if (nested) return nested;
+          }
+        }
       }
     } catch {}
     return null;
@@ -3885,7 +3950,18 @@ export function createMarkdownEditor(hostEl, options = {}) {
     try {
       const hostRect = hostEl.getBoundingClientRect();
       const tblRect = tblEl.getBoundingClientRect();
-      if (!hostRect.width || !tblRect.width) {
+      const wrapEl = tblEl.parentElement && tblEl.parentElement.classList && tblEl.parentElement.classList.contains('se-table-wrap')
+        ? tblEl.parentElement
+        : null;
+      const wrapRect = wrapEl ? wrapEl.getBoundingClientRect() : null;
+      // 对横向溢出的宽表取 .se-table-wrap 与内层 <table> 的可见交集，防止悬浮栏与边缘 + 手柄飘出视口
+      const visLeft = wrapRect && wrapRect.width ? Math.max(tblRect.left, wrapRect.left) : tblRect.left;
+      const visRight = wrapRect && wrapRect.width ? Math.min(tblRect.right, wrapRect.right) : tblRect.right;
+      const visTop = tblRect.top;
+      const visBottom = tblRect.bottom;
+      const visWidth = Math.max(0, visRight - visLeft);
+
+      if (!hostRect.width || !visWidth) {
         tableBar.style.transform = 'translate3d(12px,42px,0)';
         tableAddColBtn.style.transform = 'translate3d(260px,80px,0)';
         tableAddRowBtn.style.transform = 'translate3d(120px,140px,0)';
@@ -3893,16 +3969,16 @@ export function createMarkdownEditor(hostEl, options = {}) {
       }
       const barWidth = tableBar.offsetWidth || 380;
       const barHeight = tableBar.offsetHeight || 36;
-      const barX = Math.max(8, Math.min(hostRect.width - barWidth - 8, tblRect.left - hostRect.left));
-      const barY = Math.max(40, tblRect.top - hostRect.top - barHeight - 6);
+      const barX = Math.max(8, Math.min(hostRect.width - barWidth - 8, visLeft - hostRect.left));
+      const barY = Math.max(40, visTop - hostRect.top - barHeight - 6);
       tableBar.style.transform = 'translate3d(' + Math.round(barX) + 'px,' + Math.round(barY) + 'px,0)';
 
-      const colX = Math.min(hostRect.width - 24, Math.max(8, tblRect.right - hostRect.left + 4));
-      const colY = Math.max(40, tblRect.top - hostRect.top + tblRect.height / 2 - 12);
+      const colX = Math.min(hostRect.width - 24, Math.max(8, visRight - hostRect.left + 4));
+      const colY = Math.max(40, visTop - hostRect.top + (visBottom - visTop) / 2 - 12);
       tableAddColBtn.style.transform = 'translate3d(' + Math.round(colX) + 'px,' + Math.round(colY) + 'px,0)';
 
-      const rowX = Math.max(8, Math.min(hostRect.width - 32, tblRect.left - hostRect.left + tblRect.width / 2 - 12));
-      const rowY = tblRect.bottom - hostRect.top + 4;
+      const rowX = Math.max(8, Math.min(hostRect.width - 32, visLeft - hostRect.left + visWidth / 2 - 12));
+      const rowY = visBottom - hostRect.top + 4;
       tableAddRowBtn.style.transform = 'translate3d(' + Math.round(rowX) + 'px,' + Math.round(rowY) + 'px,0)';
     } catch {
       tableBar.style.transform = 'translate3d(12px,42px,0)';

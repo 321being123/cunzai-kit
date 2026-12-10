@@ -4,6 +4,7 @@ export interface TableDomMeasureOptions {
   nowrapClasses?: string[];
   wrappableButtonClasses?: string[];
   badgeClasses?: string[];
+  monoClasses?: string[];
   optOutSelector?: string;
 }
 

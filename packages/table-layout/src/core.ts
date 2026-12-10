@@ -1,5 +1,5 @@
 /**
- * 拆书帮全局表格自适应列宽共用算法（纯计算核心，零框架耦合）
+ * cunzai-table-layout · 通用表格自适应最小行高列宽核心算法（纯计算内核，零框架与业务耦合）
  *
  * 算法综合借鉴以下开源与学术标杆：
  * 1. Hurst / Marriott / Moulder《Automatic Minimal-Height Table Layout》：

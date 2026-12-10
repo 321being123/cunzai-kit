@@ -149,17 +149,17 @@ function findOwnedTableElements(wrapper: HTMLElement): {
   };
 }
 
-function isAutoColgroup(el: Element): boolean {
+function isAutoColgroup(el: Element, attrPrefix: string): boolean {
   return (
-    el.getAttribute('data-cz-auto-colgroup') === 'true' ||
-    el.getAttribute('data-csb-auto-colgroup') === 'true'
+    el.getAttribute(`data-${attrPrefix}-auto-colgroup`) === 'true' ||
+    (attrPrefix !== 'cz' && el.getAttribute('data-cz-auto-colgroup') === 'true')
   );
 }
 
-function isAutoCol(el: Element): boolean {
+function isAutoCol(el: Element, attrPrefix: string): boolean {
   return (
-    el.getAttribute('data-cz-auto-col') === 'true' ||
-    el.getAttribute('data-csb-auto-col') === 'true'
+    el.getAttribute(`data-${attrPrefix}-auto-col`) === 'true' ||
+    (attrPrefix !== 'cz' && el.getAttribute('data-cz-auto-col') === 'true')
   );
 }
 
@@ -174,11 +174,11 @@ function syncColgroup(
     (el): el is HTMLTableColElement => el.tagName === 'COLGROUP'
   );
 
-  const reactColgroup = directColgroups.find((cg) => !isAutoColgroup(cg));
+  const reactColgroup = directColgroups.find((cg) => !isAutoColgroup(cg, attrPrefix));
   let colgroup: HTMLTableColElement;
   if (reactColgroup) {
     for (const cg of directColgroups) {
-      if (cg !== reactColgroup && isAutoColgroup(cg)) {
+      if (cg !== reactColgroup && isAutoColgroup(cg, attrPrefix)) {
         cg.remove();
       }
     }
@@ -199,15 +199,15 @@ function syncColgroup(
   const trailingScrollbarCol =
     preserveTrailingScrollbarCol &&
     lastCol &&
-    !isAutoCol(lastCol) &&
+    !isAutoCol(lastCol, attrPrefix) &&
     (lastCol.classList.contains('ant-table-cell-scrollbar') ||
       (scrollbarWidth > 0 && allCols.length > widths.length))
       ? lastCol
       : null;
 
   const nonScrollbarCols = trailingScrollbarCol ? allCols.slice(0, -1) : allCols;
-  const reactCols = nonScrollbarCols.filter((c) => !isAutoCol(c));
-  const autoCols = nonScrollbarCols.filter((c) => isAutoCol(c));
+  const reactCols = nonScrollbarCols.filter((c) => !isAutoCol(c, attrPrefix));
+  const autoCols = nonScrollbarCols.filter((c) => isAutoCol(c, attrPrefix));
 
   const neededAutoCols = Math.max(0, widths.length - reactCols.length);
   if (autoCols.length > neededAutoCols) {
@@ -269,7 +269,7 @@ function isAppliedTableIntact(
   const dataCols =
     hasTrailingScrollbarCol &&
     cols.length === expectedWidths.length + 1 &&
-    !isAutoCol(cols[cols.length - 1])
+    !isAutoCol(cols[cols.length - 1], attrPrefix)
       ? cols.slice(0, -1)
       : cols;
 
@@ -405,7 +405,7 @@ export function layoutAntdTableWrapper(
   const headerSig = leafHeaders
     .map(
       ({ th }) =>
-        `${(th.textContent ?? '').trim()}|${th.getAttribute('data-cz-col-kind') ?? th.getAttribute('data-csb-col-kind') ?? ''}`
+        `${(th.textContent ?? '').trim()}|${th.getAttribute(`data-${attrPrefix}-col-kind`) ?? th.getAttribute('data-cz-col-kind') ?? ''}`
     )
     .join('§');
   const bodySig = bodyRows
@@ -495,15 +495,28 @@ export function layoutAntdTableWrapper(
       headerColSpan > 1 ? '' : headerText,
       colCellStats[idx],
       colHasEllipsis[idx],
-      measureCfg
+      measureCfg,
+      attrPrefix
     );
 
-    const explicitFixed = parseDataNumber(th, 'data-cz-col-fixed', 'data-csb-col-fixed');
-    const explicitMin = parseDataNumber(th, 'data-cz-col-min', 'data-csb-col-min');
-    const explicitMax = parseDataNumber(th, 'data-cz-col-max', 'data-csb-col-max');
+    const explicitFixed = parseDataNumber(
+      th,
+      `data-${attrPrefix}-col-fixed`,
+      attrPrefix !== 'cz' ? 'data-cz-col-fixed' : undefined
+    );
+    const explicitMin = parseDataNumber(
+      th,
+      `data-${attrPrefix}-col-min`,
+      attrPrefix !== 'cz' ? 'data-cz-col-min' : undefined
+    );
+    const explicitMax = parseDataNumber(
+      th,
+      `data-${attrPrefix}-col-max`,
+      attrPrefix !== 'cz' ? 'data-cz-col-max' : undefined
+    );
     const isLockedAttr =
-      th.getAttribute('data-cz-col-lock') === 'true' ||
-      th.getAttribute('data-csb-col-lock') === 'true';
+      th.getAttribute(`data-${attrPrefix}-col-lock`) === 'true' ||
+      (attrPrefix !== 'cz' && th.getAttribute('data-cz-col-lock') === 'true');
 
     let fixedWidth = explicitFixed;
     if (fixedWidth == null && kind === 'chrome') {

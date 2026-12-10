@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
-import { renderMarkdownSafe, enhanceArticleTables } from '../dist/esm/reader.js';
+import {
+  renderMarkdownSafe,
+  enhanceArticleTables,
+  cleanupArticleTables,
+  printMarkdownArticle,
+} from '../dist/esm/reader.js';
 import { createMarkdownEditor } from '../dist/esm/editor.js';
 
-function withDom(fn) {
+async function withDom(fn) {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
     url: 'http://localhost/',
   });
@@ -24,7 +29,7 @@ function withDom(fn) {
     value: dom.window.navigator,
   });
   try {
-    return fn(dom.window, dom.window.document);
+    return await fn(dom.window, dom.window.document);
   } finally {
     globalThis.window = prevWin;
     globalThis.document = prevDoc;
@@ -39,8 +44,8 @@ function withDom(fn) {
   }
 }
 
-test('Markdown 阅读态 enhanceArticleTables 自动应用最小行高列宽且严格 CSP 合规', () => {
-  withDom((win, doc) => {
+test('Markdown 阅读态 enhanceArticleTables 自动应用最小行高列宽且严格 CSP 合规', async () => {
+  await withDom((win, doc) => {
     const md = [
       '| 编号 | 详细拆书笔记与复盘内容说明 | 日期 |',
       '| --- | --- | --- |',
@@ -72,8 +77,8 @@ test('Markdown 阅读态 enhanceArticleTables 自动应用最小行高列宽且�
   });
 });
 
-test('Markdown 编辑态 AutoWidthTable NodeView 自动管宽、提供悬浮一键调宽按钮且保持 Markdown 100% 往返保真', () => {
-  withDom((win, doc) => {
+test('Markdown 编辑态 AutoWidthTable NodeView 自动管宽、提供悬浮一键调宽按钮且保持 Markdown 100% 往返保真', async () => {
+  await withDom((win, doc) => {
     const host = doc.getElementById('root');
     Object.defineProperty(host, 'clientWidth', { configurable: true, value: 780 });
 
@@ -110,4 +115,53 @@ test('Markdown 编辑态 AutoWidthTable NodeView 自动管宽、提供悬浮一�
       editor.destroy();
     }
   });
+});
+
+test('Markdown 阅读态 ResizeObserver 生命周期完整释放且 printMarkdownArticle(contentEl) 零内联 style', async () => {
+  let createdCount = 0;
+  let disconnectedCount = 0;
+  const origRO = globalThis.ResizeObserver;
+  class TrackingRO {
+    constructor() { createdCount += 1; }
+    observe() {}
+    unobserve() {}
+    disconnect() { disconnectedCount += 1; }
+  }
+  globalThis.ResizeObserver = TrackingRO;
+
+  try {
+    await withDom(async (win, doc) => {
+      win.print = () => {};
+      const host = doc.getElementById('root');
+      Object.defineProperty(host, 'clientWidth', { configurable: true, value: 760 });
+      const md = '| 编号 | 说明 |\n| --- | --- |\n| 1 | 用于测试阅读态 ResizeObserver 清理与打印零内联样式 |\n';
+
+      await renderMarkdownSafe(host, md);
+      const firstWrap = host.querySelector('.md-table-scroll');
+      Object.defineProperty(firstWrap, 'clientWidth', { configurable: true, value: 760 });
+      enhanceArticleTables(host);
+      assert.equal(createdCount, 1);
+      assert.equal(disconnectedCount, 0);
+
+      // 二次重渲染（模拟分屏预览刷新）必须先 disconnect 旧观察器，杜绝泄漏
+      await renderMarkdownSafe(host, md + '| 2 | 第二行数据 |\n');
+      assert.equal(disconnectedCount, 1);
+      assert.equal(createdCount, 2);
+
+      // 打印增强态 contentEl 时不得把 CSSOM 样式序列化为内联 style= 属性
+      const printPromise = printMarkdownArticle({ title: '打印测试', contentEl: host });
+      const stage = doc.querySelector('.md-print-stage');
+      assert.ok(stage);
+      assert.equal(stage.querySelectorAll('[style]').length, 0);
+      assert.equal(stage.querySelectorAll('colgroup[data-cz-auto-colgroup="true"]').length, 0);
+      win.dispatchEvent(new win.Event('afterprint'));
+      await printPromise;
+
+      // 显式卸载清理（供 React useEffect cleanup 调用）
+      cleanupArticleTables(host);
+      assert.equal(disconnectedCount, 2);
+    });
+  } finally {
+    globalThis.ResizeObserver = origRO;
+  }
 });

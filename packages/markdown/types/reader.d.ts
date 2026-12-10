@@ -40,6 +40,7 @@ export declare function normalizeInlineEmphasis(md: string): string;
 export declare function sanitizedMarkdown(md: string, opts?: ReaderRenderOptions): string;
 export declare function renderMarkdownSafe(el: HTMLElement, md: string, opts?: ReaderRenderOptions): Promise<HTMLElement | void>;
 export declare function enhanceArticleTables(el: HTMLElement): void;
+export declare function cleanupArticleTables(el: HTMLElement): void;
 export declare function enhanceCodeBlocks(el: HTMLElement): void;
 export declare function buildMarkdownOutline(contentEl: HTMLElement, outlineEl: HTMLElement): number;
 export declare function printMarkdownArticle(opts?: PrintArticleOptions): Promise<boolean>;

@@ -485,9 +485,28 @@ export function sanitizedMarkdown(md, opts = {}) {
   return '<pre>' + escapeHtml(text) + '</pre>';
 }
 
+// 阅读态表格 ResizeObserver 生命周期注册表（按渲染容器回收，彻底消除分屏高频重绘与卸载泄漏）
+const articleTableObservers = new WeakMap();
+
+export function cleanupArticleTables(el) {
+  if (!el) return;
+  const set = articleTableObservers.get(el);
+  if (!set) return;
+  set.forEach((ro) => {
+    try { ro.disconnect(); } catch {}
+  });
+  set.clear();
+  articleTableObservers.delete(el);
+}
+
 // 宽表内容自适应最小行高列宽 + 横滑拖拽增强（零内联 HTML style，严格 CSP 合规）
 export function enhanceArticleTables(el) {
   if (!el || typeof document === 'undefined' || !el.querySelectorAll) return;
+  let observerSet = articleTableObservers.get(el);
+  if (!observerSet) {
+    observerSet = new Set();
+    articleTableObservers.set(el, observerSet);
+  }
   const tables = el.querySelectorAll('table');
   Array.prototype.forEach.call(tables, (table) => {
     let wrap = table.parentElement;
@@ -524,8 +543,16 @@ export function enhanceArticleTables(el) {
     if (typeof ResizeObserver !== 'undefined' && wrap.dataset && wrap.dataset.mdResizeBound !== '1') {
       wrap.dataset.mdResizeBound = '1';
       try {
-        const ro = new ResizeObserver(() => applyAutoWidth(false));
+        const ro = new ResizeObserver(() => {
+          if (!wrap.isConnected || !table.isConnected) {
+            try { ro.disconnect(); } catch {}
+            observerSet.delete(ro);
+            return;
+          }
+          applyAutoWidth(false);
+        });
         ro.observe(wrap);
+        observerSet.add(ro);
       } catch {}
     }
     if (wrap.dataset && wrap.dataset.mdDragBound === '1') return;
@@ -767,7 +794,26 @@ export function printMarkdownArticle(opts = {}) {
   if (typeof markdown === 'string') {
     body.innerHTML = sanitizedMarkdown(normalizeInlineEmphasis(markdown), opts);
   } else if (opts.contentEl) {
-    body.innerHTML = opts.contentEl.innerHTML;
+    // 克隆 DOM 并剥离表格自适应运行期写入的 CSSOM style 与自动 colgroup，避免 innerHTML 序列化内联 style 触发严格 CSP 违规
+    const cloned = opts.contentEl.cloneNode(true);
+    if (cloned && cloned.querySelectorAll) {
+      Array.prototype.forEach.call(cloned.querySelectorAll('colgroup[data-cz-auto-colgroup="true"]'), (cg) => {
+        if (cg.parentNode) cg.parentNode.removeChild(cg);
+      });
+      Array.prototype.forEach.call(cloned.querySelectorAll('[style]'), (styledEl) => {
+        styledEl.removeAttribute('style');
+      });
+      Array.prototype.forEach.call(cloned.querySelectorAll('table[data-cz-auto-width]'), (tbl) => {
+        tbl.removeAttribute('data-cz-auto-width');
+        tbl.removeAttribute('data-cz-auto-regime');
+      });
+      Array.prototype.forEach.call(cloned.querySelectorAll('[data-cz-wrap-th]'), (th) => {
+        th.removeAttribute('data-cz-wrap-th');
+      });
+      while (cloned.firstChild) {
+        body.appendChild(cloned.firstChild);
+      }
+    }
   }
   stage.appendChild(body);
   document.body.appendChild(stage);
@@ -785,8 +831,15 @@ export function printMarkdownArticle(opts = {}) {
   });
 
   return Promise.all(waitImgs).then(() => {
+    let fallbackTimer = null;
     const cleanup = () => {
-      document.body.classList.remove('is-md-printing');
+      if (fallbackTimer != null) {
+        clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      if (typeof document !== 'undefined' && document.body && document.body.classList) {
+        document.body.classList.remove('is-md-printing');
+      }
       if (stage.parentNode) stage.parentNode.removeChild(stage);
     };
     window.addEventListener('afterprint', cleanup, { once: true });
@@ -796,7 +849,7 @@ export function printMarkdownArticle(opts = {}) {
       cleanup();
       return false;
     }
-    setTimeout(cleanup, 1500);
+    fallbackTimer = setTimeout(cleanup, 1500);
     return true;
   });
 }
@@ -868,6 +921,8 @@ export function renderMarkdownSafe(el, md, opts = {}) {
     el.classList.add('cme-content');
   }
 
+  // 覆写 innerHTML 前主动释放旧表格 ResizeObserver，避免分屏预览与重复渲染泄漏
+  cleanupArticleTables(el);
   try {
     el.innerHTML = sanitizedMarkdown(text, opts);
   } catch {
@@ -890,6 +945,7 @@ export const CunzaiMarkdownReader = {
   sanitizedMarkdown,
   normalizeInlineEmphasis,
   enhanceArticleTables,
+  cleanupArticleTables,
   enhanceCodeBlocks,
   buildMarkdownOutline,
   printMarkdownArticle,

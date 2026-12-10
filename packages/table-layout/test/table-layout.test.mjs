@@ -106,15 +106,20 @@ test('cunzai-table-layout/dom: 原生 HTML 表格与 ProseMirror 外部 colgroup
   );
 });
 
-test('cunzai-table-layout/antd: 支持自定义 attrPrefix 与业务类名选项', () => {
+test('cunzai-table-layout/antd: 支持任意自定义 attrPrefix、monoClasses 与列级提示属性', () => {
   withDom(
     `<div class="ant-table-wrapper"><div class="ant-table-container"><div class="ant-table-content">
       <table>
-        <colgroup><col style="width:120px" /><col /><col style="width:120px" /></colgroup>
-        <thead class="ant-table-thead"><tr><th>ID</th><th>详细内容</th><th>操作</th></tr></thead>
+        <thead class="ant-table-thead">
+          <tr>
+            <th data-mybiz-col-fixed="110">ID</th>
+            <th>详细内容</th>
+            <th>操作</th>
+          </tr>
+        </thead>
         <tbody class="ant-table-tbody">
           <tr>
-            <td>1</td>
+            <td><span class="my-mono">1001</span></td>
             <td><button class="custom-title-link">这是一段超长的业务标题文案应当自动分到更宽列宽而不是被挤压</button></td>
             <td><button class="ant-btn ant-btn-sm">处理</button></td>
           </tr>
@@ -126,14 +131,32 @@ test('cunzai-table-layout/antd: 支持自定义 attrPrefix 与业务类名选项
       const container = doc.querySelector('.ant-table-container');
       Object.defineProperty(container, 'clientWidth', { configurable: true, value: 840 });
       const res = layoutAntdTableWrapper(wrapper, {
-        attrPrefix: 'csb',
+        attrPrefix: 'mybiz',
         wrappableButtonClasses: ['custom-title-link'],
+        monoClasses: ['my-mono'],
       });
       assert.ok(res);
       assert.equal(res.totalWidth, 840);
+      assert.equal(res.widths[0], 110);
       const tbl = wrapper.querySelector('table');
-      assert.equal(tbl.getAttribute('data-csb-auto-width'), 'applied');
+      assert.equal(tbl.getAttribute('data-mybiz-auto-width'), 'applied');
+      const cg = tbl.querySelector('colgroup');
+      assert.equal(cg.getAttribute('data-mybiz-auto-colgroup'), 'true');
       assert.ok(res.widths[1] > res.widths[0] * 3);
+
+      // 模拟 React 自建 colgroup 后，自定义 attrPrefix 的手工 colgroup 仍能被正确清理杜绝双 colgroup
+      const reactCg = doc.createElement('colgroup');
+      for (let i = 0; i < 3; i += 1) {
+        reactCg.appendChild(doc.createElement('col'));
+      }
+      tbl.prepend(reactCg);
+      const healed = layoutAntdTableWrapper(wrapper, {
+        attrPrefix: 'mybiz',
+        wrappableButtonClasses: ['custom-title-link'],
+        monoClasses: ['my-mono'],
+      });
+      assert.ok(healed);
+      assert.equal(tbl.querySelectorAll('colgroup').length, 1);
     }
   );
 });

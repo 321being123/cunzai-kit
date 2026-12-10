@@ -151,6 +151,11 @@ async function buildTableLayout() {
 }
 
 async function buildMarkdown() {
+  // 确保单跑 build:markdown 时前置子包 table-layout 已产出 ESM 产物
+  const tableDomEntry = path.join(ROOT, 'packages', 'table-layout', 'dist', 'esm', 'dom.js');
+  if (!fs.existsSync(tableDomEntry)) {
+    await buildTableLayout();
+  }
   const pkgRoot = path.join(ROOT, 'packages', 'markdown');
   const dist = path.join(pkgRoot, 'dist');
   const pkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, 'package.json'), 'utf8'));

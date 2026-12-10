@@ -42,10 +42,8 @@ function parseArgs(argv) {
 }
 
 function ensureBuilt(pkgDirName) {
-  const manifestPath = path.join(ROOT, 'packages', pkgDirName, 'dist', 'manifest.json');
-  if (!fs.existsSync(manifestPath)) {
-    execSync(`node scripts/build.mjs ${pkgDirName}`, { cwd: ROOT, stdio: 'inherit' });
-  }
+  // 每次同步前始终重建目标子包，防止源码修改后遗漏 build 把陈旧 dist 同步到下游
+  execSync(`node scripts/build.mjs ${pkgDirName}`, { cwd: ROOT, stdio: 'inherit' });
 }
 
 function syncMarkdownToSite(siteRoot) {
