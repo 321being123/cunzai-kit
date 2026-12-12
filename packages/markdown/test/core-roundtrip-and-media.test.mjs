@@ -371,3 +371,41 @@ test('段落间主动保留的额外空行三态往返保真，不影响标准�
   assert.equal(tiptapDocToMarkdown(reparsed, serialized, false), serialized);
   assert.equal(tiptapDocToMarkdown(reparsed, serialized, true), serialized);
 });
+
+test('兼容历史 Tailwind 色名（cme-fg-red-600 等）、粗斜体 *** 与表格单元格内 <p>/<br> 换行（v1.0.19 回归）', () => {
+  const legacyColorMd = '重点：<span class="cme-fg-red-600">（澄清）</span>与***粗斜体强调***';
+  const doc = markdownToTiptapDoc(legacyColorMd);
+  const para = doc.content[0];
+  assert.equal(para.type, 'paragraph');
+  const fullText = para.content.map((n) => n.text || '').join('');
+  assert.ok(!fullText.includes('<span'), '历史色名不得退化为裸 HTML 代码: ' + fullText);
+  assert.ok(!fullText.includes('***'), '粗斜体不得退化为裸星号: ' + fullText);
+  const coloredNode = para.content.find((n) => n.text === '（澄清）');
+  assert.ok(coloredNode && coloredNode.marks.some((m) => m.type === 'textColor' && m.attrs.color === 'df2a3f'));
+  const biNode = para.content.find((n) => n.text === '粗斜体强调');
+  assert.ok(biNode && biNode.marks.some((m) => m.type === 'bold') && biNode.marks.some((m) => m.type === 'italic'));
+
+  // 强制重序列化输出规范 6 位 Hex 色板
+  const cloned = JSON.parse(JSON.stringify(doc));
+  cloned.content[0].attrs = {};
+  const reMd = tiptapDocToMarkdown(cloned, legacyColorMd, true);
+  assert.ok(reMd.includes('<span class="cme-fg-df2a3f">（澄清）</span>'), '应规范化为 Hex 色板: ' + reMd);
+
+  // 表格单元格含误入的 <p class="cme-align-center"> 与 <br> 时，应无裸标签并往返保持合法单行 GFM 表格
+  const dirtyTableMd = '| <p class="cme-align-center">《掌控习惯》</p><br>第一行<br>第二行 |\n| --- |\n| 单元格A<br>换行B |';
+  const tblDoc = markdownToTiptapDoc(dirtyTableMd);
+  const tbl = tblDoc.content[0];
+  assert.equal(tbl.type, 'table');
+  const headerPara = tbl.content[0].content[0].content[0].content;
+  const headerText = headerPara.map((n) => (n.type === 'hardBreak' ? '\n' : (n.text || ''))).join('');
+  assert.ok(!headerText.includes('<p'), '表格单元格不得裸露 <p> 标签: ' + headerText);
+  assert.ok(!headerText.includes('<br'), '表格单元格不得裸露 <br> 标签: ' + headerText);
+  assert.equal(headerText, '《掌控习惯》\n第一行\n第二行');
+
+  const tblCloned = JSON.parse(JSON.stringify(tblDoc));
+  tblCloned.content[0].attrs = {};
+  const reTblMd = tiptapDocToMarkdown(tblCloned, dirtyTableMd, true);
+  assert.equal(reTblMd.split('\n').length, 3, '重序列化后的 GFM 表格必须保持单行每条记录: ' + reTblMd);
+  assert.ok(reTblMd.includes('《掌控习惯》<br>第一行<br>第二行'), '单元格换行应以 <br> 保真: ' + reTblMd);
+  assert.ok(reTblMd.includes('单元格A<br>换行B'));
+});

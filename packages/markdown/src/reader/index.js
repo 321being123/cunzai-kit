@@ -2,6 +2,7 @@
 import { marked } from 'marked';
 import createDOMPurify from 'dompurify';
 import { MdMedia } from '../core/media.js';
+import { normalizeColorId } from '../core/colors.js';
 import { layoutNativeHtmlTable } from '../../../table-layout/dist/esm/dom.js';
 
 function escapeHtml(str) {
@@ -328,6 +329,12 @@ function processInlineExtensions(line, stash, customRenderMathML) {
   s = s.replace(/\[\^([A-Za-z0-9_-]+)\]/g, (_, id) => {
     const safeId = encodeURIComponent(id);
     return stash('<sup class="md-fn-ref"><a id="fnref-' + safeId + '" href="#fn-' + safeId + '">[' + escapeHtml(id) + ']</a></sup>');
+  });
+
+  // 兼容历史旧色名（如 cme-fg-red-600 -> cme-fg-df2a3f），确保历史存量与升级前草稿阅读态同样保色
+  s = s.replace(/\bcme-(fg|bg)-([a-z0-9-]+)\b/gi, (m, kind, rawId) => {
+    const norm = normalizeColorId(rawId);
+    return norm ? ('cme-' + kind.toLowerCase() + '-' + norm) : m;
   });
 
   return s.replace(/\uE010(\d+)\uE011/g, (_, idx) => codeHolders[Number(idx)]);

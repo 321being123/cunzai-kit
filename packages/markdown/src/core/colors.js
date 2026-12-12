@@ -142,10 +142,36 @@ for (const item of ALL_COLOR_SWATCHES) {
   COLOR_MAP[item.id] = item;
 }
 
+// 兼容历史 Tailwind 色名与基础英文色名别名（避免旧版/转换草稿中 <span class="cme-fg-red-600"> 退化为纯文本代码）
+const LEGACY_COLOR_ALIASES = {
+  'gray-900': '262626',
+  'gray-600': '595959',
+  'gray-400': '8c8c8c',
+  'red-600': 'df2a3f',
+  'red-700': 'a81b2c',
+  'orange-600': 'ed740c',
+  'amber-600': 'ecaa04',
+  'green-600': '74b602',
+  'teal-600': '13c2c2',
+  'blue-600': '117cee',
+  'indigo-600': '2f54eb',
+  'purple-600': '722ed1',
+  'pink-600': 'd82b78',
+  red: 'df2a3f',
+  darkred: 'a81b2c',
+  orange: 'ed740c',
+  green: '74b602',
+  blue: '117cee',
+  purple: '722ed1',
+  gray: '595959',
+  grey: '595959',
+};
+
 export function getColorSwatch(colorId) {
   if (!colorId) return null;
   const key = String(colorId).trim().toLowerCase().replace(/^#/, '');
-  return COLOR_MAP[key] || null;
+  const resolved = COLOR_MAP[key] ? key : LEGACY_COLOR_ALIASES[key];
+  return resolved ? (COLOR_MAP[resolved] || null) : null;
 }
 
 export function normalizeColorId(colorId) {

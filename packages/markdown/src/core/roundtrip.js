@@ -783,6 +783,14 @@ function parseInlineToTiptap(src, activeMarks) {
       }
     }
 
+    // 软换行 <br> / <br />（常见于 GFM 表格单元格内换行及历史富文本转换）
+    if (s[i] === '<' && /^<br\s*\/?>/i.test(s.slice(i))) {
+      var brM = s.slice(i).match(/^<br\s*\/?>/i);
+      out.push({ type: 'hardBreak' });
+      i += brM[0].length;
+      continue;
+    }
+
     // 下划线 <u>...</u>（兼容历史富文本与 Word 导入下划线，原样往返）
     if (s[i] === '<' && /^<u(?:\s+[^>]*)?>/i.test(s.slice(i))) {
       var uMatched = matchBalancedInlineTag(s, i, 'u');
@@ -806,6 +814,22 @@ function parseInlineToTiptap(src, activeMarks) {
         var stNodes = parseInlineToTiptap(stInner, marks.concat([{ type: 'strike' }]));
         out = out.concat(stNodes);
         i = closeStrike + 2;
+        continue;
+      }
+    }
+
+    // 加粗斜体 ***text***
+    if (s[i] === '*' && s[i + 1] === '*' && s[i + 2] === '*' && s[i + 3] !== '*') {
+      var closeBoldIt = s.indexOf('***', i + 3);
+      if (closeBoldIt > i + 3 && s.slice(i + 3, closeBoldIt).indexOf('\n') < 0) {
+        var biInner = s.slice(i + 3, closeBoldIt);
+        if (/^[\s\u00A0\u200B\uFEFF]+$/.test(biInner)) {
+          i = closeBoldIt + 3;
+          continue;
+        }
+        var biNodes = parseInlineToTiptap(biInner, marks.concat([{ type: 'bold' }, { type: 'italic' }]));
+        out = out.concat(biNodes);
+        i = closeBoldIt + 3;
         continue;
       }
     }
@@ -1020,12 +1044,27 @@ function blockToTiptapNode(blk) {
       else if (/^-+:$/.test(rawDelim)) colAligns.push('right');
       else colAligns.push(null);
     }
+    function normalizeTableCellInlineSrc(rawCell) {
+      var str = String(rawCell == null ? '' : rawCell).trim();
+      if (!str) return '';
+      // 防御性剥离误入 GFM 表格单元格的块级 <p ...>...</p> 包裹（保留内部行内格式与段落换行）
+      if (/<\/?p\b/i.test(str)) {
+        str = str
+          .replace(/<\/p>\s*(?:<br\s*\/?>\s*)*<p(?:\s+[^>]*)?>/gi, '<br>')
+          .replace(/<\/p>\s*(?:<br\s*\/?>\s*)+/gi, '<br>')
+          .replace(/(?:<br\s*\/?>\s*)+<p(?:\s+[^>]*)?>/gi, '<br>')
+          .replace(/<p(?:\s+[^>]*)?>/gi, '')
+          .replace(/<\/p>/gi, '<br>')
+          .replace(/^(?:<br\s*\/?>)+|(?:<br\s*\/?>)+$/gi, '');
+      }
+      return str;
+    }
     var rows = [];
     rows.push({
       type: 'tableRow',
       content: headerCells.map(function (c, idx) {
         var cellAttrs = colAligns[idx] ? { textAlign: colAligns[idx] } : undefined;
-        var cellNode = { type: 'tableHeader', content: [{ type: 'paragraph', content: parseInlineToTiptap(c) }] };
+        var cellNode = { type: 'tableHeader', content: [{ type: 'paragraph', content: parseInlineToTiptap(normalizeTableCellInlineSrc(c)) }] };
         if (cellAttrs) cellNode.attrs = cellAttrs;
         return cellNode;
       }),
@@ -1037,7 +1076,7 @@ function blockToTiptapNode(blk) {
         type: 'tableRow',
         content: cells.slice(0, colCount).map(function (c, idx) {
           var cellAttrs = colAligns[idx] ? { textAlign: colAligns[idx] } : undefined;
-          var cellNode = { type: 'tableCell', content: [{ type: 'paragraph', content: parseInlineToTiptap(c) }] };
+          var cellNode = { type: 'tableCell', content: [{ type: 'paragraph', content: parseInlineToTiptap(normalizeTableCellInlineSrc(c)) }] };
           if (cellAttrs) cellNode.attrs = cellAttrs;
           return cellNode;
         }),
@@ -1376,7 +1415,7 @@ function serializeBlockNode(node) {
             if (cell.attrs && cell.attrs.rowspan > 1) attrs.push('rowspan="' + cell.attrs.rowspan + '"');
             var al = cell.attrs && cell.attrs.textAlign;
             if (al === 'center' || al === 'right' || al === 'justify') attrs.push('class="cme-align-' + al + '"');
-            var inner = (cell.content || []).map(serializeBlockNode).join(' ');
+            var inner = (cell.content || []).map(serializeBlockNode).join('<br>').replace(/\r?\n/g, '<br>');
             return '<' + tag + (attrs.length ? ' ' + attrs.join(' ') : '') + '>' + inner + '</' + tag + '>';
           }).join('');
           return '<tr>' + htmlCells + '</tr>';
@@ -1385,7 +1424,7 @@ function serializeBlockNode(node) {
       }
       var rows = rawRows.map(function (row) {
         return (row.content || []).map(function (cell) {
-          return (cell.content || []).map(serializeBlockNode).join(' ').replace(/\|/g, '\\|');
+          return (cell.content || []).map(serializeBlockNode).join('<br>').replace(/\r?\n/g, '<br>').replace(/\|/g, '\\|');
         });
       });
       var cols = rows[0].length || 1;
