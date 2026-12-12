@@ -6,7 +6,7 @@
 
 | 子包目录 | npm 包名 | 当前版本 | 职责说明 |
 | --- | --- | --- | --- |
-| `packages/markdown` | `cunzaimarkdown` | `1.0.21` | 零框架双模 Markdown 编辑器 + 安全阅读渲染（Tiptap Headless + 无损往返 + MathML KaTeX + 沙箱视频门面 + 阅读/编辑态内嵌自适应表格） |
+| `packages/markdown` | `cunzaimarkdown` | `1.0.22` | 零框架双模 Markdown 编辑器 + 安全阅读渲染（Tiptap Headless + 无损往返 + MathML KaTeX + 沙箱视频门面 + 阅读/编辑态内嵌自适应表格） |
 | `packages/table-layout` | `cunzai-table-layout` | `1.0.1` | 零依赖表格内容自适应最小行高列宽算法内核（`./core`）、原生 HTML 表格引擎（`./dom`）、Ant Design 5 全局适配与观测器（`./antd`）、React 观测组件（`./react`） |
 
 ## 常用命令

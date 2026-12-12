@@ -993,17 +993,125 @@ function decodeTextNodesEntities(nodes) {
   return nodes;
 }
 
-function normalizeHtmlTableCellToInlineMd(rawHtml) {
+function mergeInlineMarks(baseMarks, extraMarks) {
+  if (!baseMarks || !baseMarks.length) return extraMarks ? extraMarks.slice() : [];
+  if (!extraMarks || !extraMarks.length) return baseMarks.slice();
+  var out = baseMarks.slice();
+  for (var i = 0; i < extraMarks.length; i++) {
+    var em = extraMarks[i];
+    if (!out.some(function (bm) { return bm.type === em.type; })) {
+      out.push(em);
+    }
+  }
+  return out;
+}
+
+function appendInlineWithMarks(target, nodes, inheritedMarks) {
+  if (!Array.isArray(nodes) || !nodes.length) return;
+  for (var i = 0; i < nodes.length; i++) {
+    var n = nodes[i];
+    if (!n) continue;
+    if (n.type === 'text' && inheritedMarks && inheritedMarks.length) {
+      var merged = mergeInlineMarks(n.marks || [], inheritedMarks);
+      target.push(merged.length ? { type: 'text', text: n.text, marks: merged } : { type: 'text', text: n.text });
+    } else {
+      target.push(n);
+    }
+  }
+}
+
+function parseHtmlTableCellInlineRecursive(str, inheritedMarks) {
+  var out = [];
+  var i = 0;
+  var len = str.length;
+  var buf = '';
+
+  function flushBuf() {
+    if (!buf) return;
+    var parsed = decodeTextNodesEntities(parseInlineToTiptap(buf));
+    appendInlineWithMarks(out, parsed, inheritedMarks);
+    buf = '';
+  }
+
+  while (i < len) {
+    if (str[i] === '<') {
+      // 1. <br> / <br />
+      var brM = str.slice(i).match(/^<br\s*\/?>/i);
+      if (brM) {
+        flushBuf();
+        out.push({ type: 'hardBreak' });
+        i += brM[0].length;
+        continue;
+      }
+      // 2. 支持任意嵌套的语义 HTML 行内标签（含跨 <br> 与多 mark 叠加）
+      var tagOpenM = str.slice(i).match(/^<(strong|b|em|i|s|del|u|code|mark|span|a)(?=\s|>)/i);
+      if (tagOpenM) {
+        var tagName = tagOpenM[1].toLowerCase();
+        var balanced = matchBalancedInlineTag(str, i, tagName);
+        if (balanced) {
+          flushBuf();
+          var nextMarks = inheritedMarks ? inheritedMarks.slice() : [];
+          var isCodeTag = false;
+          if (tagName === 'strong' || tagName === 'b') {
+            nextMarks = mergeInlineMarks(nextMarks, [{ type: 'bold' }]);
+          } else if (tagName === 'em' || tagName === 'i') {
+            nextMarks = mergeInlineMarks(nextMarks, [{ type: 'italic' }]);
+          } else if (tagName === 's' || tagName === 'del') {
+            nextMarks = mergeInlineMarks(nextMarks, [{ type: 'strike' }]);
+          } else if (tagName === 'u') {
+            nextMarks = mergeInlineMarks(nextMarks, [{ type: 'underline' }]);
+          } else if (tagName === 'code') {
+            nextMarks = mergeInlineMarks(nextMarks, [{ type: 'code' }]);
+            isCodeTag = true;
+          } else if (tagName === 'mark') {
+            var bgId = extractColorIdFromTagAttrs(balanced.attrs, 'bg');
+            nextMarks = mergeInlineMarks(nextMarks, [bgId ? { type: 'highlight', attrs: { color: bgId } } : { type: 'highlight' }]);
+          } else if (tagName === 'span') {
+            var fgId = extractColorIdFromTagAttrs(balanced.attrs, 'fg');
+            var fsId = extractFontSizeFromTagAttrs(balanced.attrs);
+            if (fgId) nextMarks = mergeInlineMarks(nextMarks, [{ type: 'textColor', attrs: { color: fgId } }]);
+            if (fsId) nextMarks = mergeInlineMarks(nextMarks, [{ type: 'fontSize', attrs: { size: fsId } }]);
+          } else if (tagName === 'a') {
+            var hrefM = balanced.attrs.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i);
+            var rawHref = hrefM ? decodeHtmlTableEntities(hrefM[1] !== undefined ? hrefM[1] : (hrefM[2] !== undefined ? hrefM[2] : (hrefM[3] || ''))).trim() : '';
+            if (/^(?:https?:\/\/|mailto:|\/)/i.test(rawHref)) {
+              nextMarks = mergeInlineMarks(nextMarks, [{ type: 'link', attrs: { href: rawHref } }]);
+            }
+          }
+          if (isCodeTag) {
+            // <code> 内保持代码字面量，仅拆 <br> 与解码 HTML 实体，避免误解析 Markdown 星号
+            var codeParts = balanced.inner.split(/<br\s*\/?>/i);
+            for (var cp = 0; cp < codeParts.length; cp++) {
+              if (cp > 0) out.push({ type: 'hardBreak' });
+              var codeTxt = decodeHtmlTableEntities(codeParts[cp]);
+              if (codeTxt) {
+                out.push({ type: 'text', text: codeTxt, marks: nextMarks });
+              }
+            }
+          } else {
+            var innerNodes = parseHtmlTableCellInlineRecursive(balanced.inner, nextMarks);
+            for (var inIdx = 0; inIdx < innerNodes.length; inIdx++) {
+              out.push(innerNodes[inIdx]);
+            }
+          }
+          i = balanced.end;
+          continue;
+        }
+      }
+    }
+    buf += str[i];
+    i += 1;
+  }
+  flushBuf();
+  return out;
+}
+
+function parseHtmlTableCellInline(rawHtml) {
   var s = normalizeTableCellInlineSrc(rawHtml);
-  if (!s || /^(&nbsp;|\s)+$/i.test(s)) return '';
-  s = s.replace(/&nbsp;/gi, ' ');
-  // 常见简单行内语义标签归一为 Markdown，便于原生 Tiptap 单元格直接编辑
-  s = s
-    .replace(/<(strong|b)>([^<>\r\n]+)<\/\1>/gi, '**$2**')
-    .replace(/<(em|i)>([^<>\r\n]+)<\/\1>/gi, '*$2*')
-    .replace(/<(s|del)>([^<>\r\n]+)<\/\1>/gi, '~~$2~~')
-    .replace(/<code>([^<>\r\n]+)<\/code>/gi, '`$1`');
-  return s.trim();
+  if (!s || /^(&nbsp;|\s)+$/i.test(s)) return [];
+  s = s.replace(/&nbsp;/gi, ' ').trim();
+  if (!s) return [];
+  return parseHtmlTableCellInlineRecursive(s, []);
 }
 
 function parseHtmlTableCellAttrs(rawAttrs) {
@@ -1133,8 +1241,7 @@ function tryParseEditableHtmlTable(body) {
         if (c.colspan > 1) cellAttrs.colspan = c.colspan;
         if (c.rowspan > 1) cellAttrs.rowspan = c.rowspan;
         if (c.textAlign) cellAttrs.textAlign = c.textAlign;
-        var inlineSrc = normalizeHtmlTableCellToInlineMd(c.rawHtml);
-        var inlineNodes = inlineSrc ? decodeTextNodesEntities(parseInlineToTiptap(inlineSrc)) : [];
+        var inlineNodes = parseHtmlTableCellInline(c.rawHtml);
         var cellNode = {
           type: c.type,
           content: [{ type: 'paragraph', content: inlineNodes }],
@@ -1625,7 +1732,7 @@ function serializeBlockNode(node) {
                   var fgId = m.attrs && m.attrs.color ? normalizeColorId(m.attrs.color) : null;
                   if (fgId) seg = '<span class="cme-fg-' + fgId + '">' + seg + '</span>';
                 } else if (m.type === 'fontSize') {
-                  var fsId = m.attrs && m.attrs.size ? normalizeFontSizeId(m.attrs.size) : null;
+                  var fsId = m.attrs && m.attrs.size ? normalizeFontSize(m.attrs.size) : null;
                   if (fsId) seg = '<span class="cme-fs-' + fsId + '">' + seg + '</span>';
                 } else if (m.type === 'link') {
                   var href = (m.attrs && m.attrs.href) || '';

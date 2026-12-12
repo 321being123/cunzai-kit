@@ -460,4 +460,73 @@ test('v1.0.21 干净合并单元格 HTML <table> 解析为原生可编辑 table 
   assert.equal(markdownToTiptapDoc(styledTbl).content[0].type, 'rawMarkdownBlock');
   const raggedTbl = '<table><tr><td>A</td><td>B</td></tr><tr><td>只有一格</td></tr></table>';
   assert.equal(markdownToTiptapDoc(raggedTbl).content[0].type, 'rawMarkdownBlock');
+
+  // v1.0.22 回归：合并表内含字号、超链接、嵌套强强调/代码/色签/跨<br>加粗，重序列化与二次解析均不崩溃且零裸标签
+  const complexInlineDoc = {
+    type: 'doc',
+    content: [{
+      type: 'table',
+      content: [
+        {
+          type: 'tableRow',
+          content: [{
+            type: 'tableHeader',
+            attrs: { colspan: 2 },
+            content: [{
+              type: 'paragraph',
+              content: [
+                { type: 'text', text: '大字号链接', marks: [{ type: 'bold' }, { type: 'fontSize', attrs: { size: '18' } }, { type: 'link', attrs: { href: 'https://example.com/a?x=1&y=2' } }] },
+                { type: 'hardBreak' },
+                { type: 'text', text: '粗斜色签', marks: [{ type: 'bold' }, { type: 'italic' }, { type: 'textColor', attrs: { color: 'df2a3f' } }] },
+              ],
+            }],
+          }],
+        },
+        {
+          type: 'tableRow',
+          content: [
+            {
+              type: 'tableCell',
+              content: [{
+                type: 'paragraph',
+                content: [{ type: 'text', text: 'code*bold', marks: [{ type: 'code' }, { type: 'bold' }] }],
+              }],
+            },
+            {
+              type: 'tableCell',
+              content: [{
+                type: 'paragraph',
+                content: [{ type: 'text', text: '普通' }],
+              }],
+            },
+          ],
+        },
+      ],
+    }],
+  };
+  const serialized = tiptapDocToMarkdown(complexInlineDoc, '', true);
+  assert.ok(serialized.includes('cme-fs-18'), '应正确序列化字号类而不抛异常: ' + serialized);
+  assert.ok(serialized.includes('<a href="https://example.com/a?x=1&amp;y=2">'), '应安全转义并保留链接: ' + serialized);
+  // 含跨 <br> 的 <strong> 与嵌套标签二次解析验证
+  const reparsed = markdownToTiptapDoc(
+    serialized.replace('<strong>普通</strong>', '普通').replace('<td>普通</td>', '<td><strong>第一行<br>第二行</strong></td>')
+  );
+  assert.equal(reparsed.content[0].type, 'table');
+  const hNodes = reparsed.content[0].content[0].content[0].content[0].content;
+  const linkNode = hNodes.find((n) => n.text === '大字号链接');
+  assert.ok(linkNode && linkNode.marks.some((m) => m.type === 'fontSize' && m.attrs.size === '18'));
+  assert.ok(linkNode && linkNode.marks.some((m) => m.type === 'link' && m.attrs.href === 'https://example.com/a?x=1&y=2'));
+  assert.ok(linkNode && linkNode.marks.some((m) => m.type === 'bold'));
+  const biColorNode = hNodes.find((n) => n.text === '粗斜色签');
+  assert.ok(biColorNode && biColorNode.marks.some((m) => m.type === 'bold') && biColorNode.marks.some((m) => m.type === 'italic') && biColorNode.marks.some((m) => m.type === 'textColor'));
+  const codeCellNode = reparsed.content[0].content[1].content[0].content[0].content[0];
+  assert.equal(codeCellNode.text, 'code*bold');
+  assert.ok(codeCellNode.marks.some((m) => m.type === 'code') && codeCellNode.marks.some((m) => m.type === 'bold'));
+  const multiLineBoldNodes = reparsed.content[0].content[1].content[1].content[0].content;
+  assert.equal(multiLineBoldNodes.length, 3);
+  assert.equal(multiLineBoldNodes[0].text, '第一行');
+  assert.ok(multiLineBoldNodes[0].marks.some((m) => m.type === 'bold'));
+  assert.equal(multiLineBoldNodes[1].type, 'hardBreak');
+  assert.equal(multiLineBoldNodes[2].text, '第二行');
+  assert.ok(multiLineBoldNodes[2].marks.some((m) => m.type === 'bold'));
 });
