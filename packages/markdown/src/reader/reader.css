@@ -198,6 +198,14 @@
 .cme-content td.cme-align-right { text-align: right; }
 .cme-content th > p,
 .cme-content td > p { margin: 0; }
+.cme-content th > ul,
+.cme-content td > ul,
+.cme-content th > ol,
+.cme-content td > ol { margin: 0; }
+.cme-content th li > p,
+.cme-content td li > p { margin: 0; }
+.cme-content ul.contains-task-list { list-style: none; padding-inline-start: 0; }
+.cme-content li.task-list-item > p { margin: 0; }
 .cme-content th { background: #f7f8fb; font-weight: 600; }
 .cme-content a { color: var(--cme-primary, #2563eb); text-decoration: none; }
 .cme-content a:hover { text-decoration: underline; }

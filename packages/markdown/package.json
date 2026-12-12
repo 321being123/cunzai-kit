@@ -1,6 +1,6 @@
 {
   "name": "cunzaimarkdown",
-  "version": "1.0.22",
+  "version": "1.0.23",
   "description": "Standalone zero-framework CSP-compliant dual-mode Markdown editor & safe reader (Tiptap Headless + lossless roundtrip + MathML KaTeX + sandboxed video embeds + auto-width tables)",
   "license": "MIT",
   "type": "module",
