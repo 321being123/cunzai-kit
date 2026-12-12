@@ -408,4 +408,14 @@ test('兼容历史 Tailwind 色名（cme-fg-red-600 等）、粗斜体 *** 与�
   assert.equal(reTblMd.split('\n').length, 3, '重序列化后的 GFM 表格必须保持单行每条记录: ' + reTblMd);
   assert.ok(reTblMd.includes('《掌控习惯》<br>第一行<br>第二行'), '单元格换行应以 <br> 保真: ' + reTblMd);
   assert.ok(reTblMd.includes('单元格A<br>换行B'));
+
+  // 紧邻斜体后接加粗（*斜体***加粗**）与加粗后接斜体（**加粗***斜体*）均无裸星号（v1.0.20 回归）
+  const adjDoc = markdownToTiptapDoc('*斜体***加粗**与**后粗***后斜*');
+  const adjNodes = adjDoc.content[0].content;
+  const adjText = adjNodes.map((n) => n.text || '').join('');
+  assert.equal(adjText, '斜体加粗与后粗后斜', '相邻斜体与加粗不得残留裸星号: ' + adjText);
+  assert.ok(adjNodes.find((n) => n.text === '斜体')?.marks.some((m) => m.type === 'italic'));
+  assert.ok(adjNodes.find((n) => n.text === '加粗')?.marks.some((m) => m.type === 'bold'));
+  assert.ok(adjNodes.find((n) => n.text === '后粗')?.marks.some((m) => m.type === 'bold'));
+  assert.ok(adjNodes.find((n) => n.text === '后斜')?.marks.some((m) => m.type === 'italic'));
 });

@@ -144,46 +144,43 @@ const ASCII_HR_LINE_RE = /^[ \t]{0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \
 const UNICODE_WS_ONLY_RE = /^[\s\u00A0\u200B\uFEFF]+$/;
 const EDGE_WS_RE = /^[\s\u00A0\u200B\uFEFF]+|[\s\u00A0\u200B\uFEFF]+$/g;
 
-function normalizeEmphasisSegment(seg) {
-  if (!seg || seg.indexOf('**') < 0) return seg;
-  if (ASCII_HR_LINE_RE.test(seg)) return seg;
-  const protectedTokens = [];
-  const masked = seg.replace(/(`+)([\s\S]*?)\1|\$(?!\s)(?:\\.|[^$\n])+?(?<!\s)\$/g, (m) => {
-    const idx = protectedTokens.length;
-    protectedTokens.push(m);
-    return '\uE000' + idx + '\uE001';
-  });
-
+function normalizeStarDelim(masked, starLen) {
+  const delim = '*'.repeat(starLen);
   const positions = [];
-  for (let i = 0; i < masked.length - 1; i++) {
+  for (let i = 0; i <= masked.length - starLen; i++) {
     if (masked[i] === '\\') { i += 1; continue; }
-    if (masked[i] === '*' && masked[i + 1] === '*') {
-      let runEnd = i + 2;
+    if (masked[i] === '*') {
+      let runEnd = i + 1;
       while (runEnd < masked.length && masked[runEnd] === '*') runEnd += 1;
-      if (runEnd - i === 2) positions.push(i);
+      if (runEnd - i === starLen) positions.push(i);
       i = runEnd - 1;
     }
   }
-  if (positions.length < 2) {
-    return masked.replace(CODE_TOKEN_RE, (_, idx) => protectedTokens[Number(idx)]);
-  }
+  if (positions.length < 2) return masked;
 
   let out = '';
   let cursor = 0;
   for (let p = 0; p + 1 < positions.length; ) {
     const openPos = positions[p];
     const closePos = positions[p + 1];
-    const rawInner = masked.slice(openPos + 2, closePos);
+    const rawInner = masked.slice(openPos + starLen, closePos);
     if (rawInner.indexOf('\n') >= 0) {
       p += 1;
       continue;
     }
+    if (starLen === 1) {
+      // 单星号斜体严守 CommonMark：开闭星号紧贴空白时（如 a * b * c）不得误改写
+      if (!rawInner || /^[\s\u00A0\u200B\uFEFF]/.test(rawInner) || /[\s\u00A0\u200B\uFEFF]$/.test(rawInner)) {
+        p += 1;
+        continue;
+      }
+    }
     if (UNICODE_WS_ONLY_RE.test(rawInner)) {
       const before = masked.slice(cursor, openPos);
       const hasLeftText = masked.slice(0, openPos).replace(EDGE_WS_RE, '').length > 0;
-      const hasRightText = masked.slice(closePos + 2).replace(EDGE_WS_RE, '').length > 0;
+      const hasRightText = masked.slice(closePos + starLen).replace(EDGE_WS_RE, '').length > 0;
       out += before + (hasLeftText && hasRightText ? ' ' : '');
-      cursor = closePos + 2;
+      cursor = closePos + starLen;
       p += 2;
       continue;
     }
@@ -194,25 +191,49 @@ function normalizeEmphasisSegment(seg) {
     }
     const before = masked.slice(cursor, openPos);
     const prevChar = openPos > 0 ? masked[openPos - 1] : '';
-    const nextChar = closePos + 2 < masked.length ? masked[closePos + 2] : '';
+    const nextChar = closePos + starLen < masked.length ? masked[closePos + starLen] : '';
     const firstInner = trimmed[0] || '';
     const lastInner = trimmed[trimmed.length - 1] || '';
 
     const needLeadingSpace = isWordOrCjk(prevChar) && (firstInner === '\uE000' || isPunctOrSymbol(firstInner));
     const needTrailingSpace = (lastInner === '\uE001' || isPunctOrSymbol(lastInner)) && isWordOrCjk(nextChar);
 
-    out += before + (needLeadingSpace ? ' ' : '') + '**' + trimmed + '**' + (needTrailingSpace ? ' ' : '');
-    cursor = closePos + 2;
+    out += before + (needLeadingSpace ? ' ' : '') + delim + trimmed + delim + (needTrailingSpace ? ' ' : '');
+    cursor = closePos + starLen;
     p += 2;
   }
   out += masked.slice(cursor);
-  return out.replace(CODE_TOKEN_RE, (_, idx) => protectedTokens[Number(idx)]);
+  return out;
+}
+
+const LIST_PREFIX_RE = /^([ \t]{0,3}(?:>\s*)*(?:[-*+]\s+|\d{1,9}[.)]\s+))/;
+
+function normalizeEmphasisSegment(seg) {
+  if (!seg || seg.indexOf('*') < 0) return seg;
+  if (ASCII_HR_LINE_RE.test(seg)) return seg;
+  const listM = seg.match(LIST_PREFIX_RE);
+  const prefix = listM ? listM[1] : '';
+  const body = prefix ? seg.slice(prefix.length) : seg;
+  if (!body || body.indexOf('*') < 0) return seg;
+
+  const protectedTokens = [];
+  let masked = body.replace(/(`+)([\s\S]*?)\1|\$(?!\s)(?:\\.|[^$\n])+?(?<!\s)\$/g, (m) => {
+    const idx = protectedTokens.length;
+    protectedTokens.push(m);
+    return '\uE000' + idx + '\uE001';
+  });
+
+  if (masked.indexOf('***') >= 0) masked = normalizeStarDelim(masked, 3);
+  if (masked.indexOf('**') >= 0) masked = normalizeStarDelim(masked, 2);
+  if (masked.indexOf('*') >= 0) masked = normalizeStarDelim(masked, 1);
+
+  return prefix + masked.replace(CODE_TOKEN_RE, (_, idx) => protectedTokens[Number(idx)]);
 }
 
 // 严格仅对真实 GFM 表格行按 | 切分，普通段落含 |（如 **PE | PB 估值**）保持完整配对；跳过围栏代码块与 $$...$$ 块级公式
 export function normalizeInlineEmphasis(md) {
   const src = String(md == null ? '' : md);
-  if (src.indexOf('**') < 0) return src;
+  if (src.indexOf('*') < 0) return src;
   const lines = src.split('\n');
   const tableFlags = computeGfmTableLineFlags(lines);
   let fenceChar = '';
@@ -240,7 +261,7 @@ export function normalizeInlineEmphasis(md) {
       }
       continue;
     }
-    if (inMathBlock || line.indexOf('**') < 0) continue;
+    if (inMathBlock || line.indexOf('*') < 0) continue;
     if (tableFlags[i]) {
       lines[i] = line.split('|').map(normalizeEmphasisSegment).join('|');
     } else {
@@ -304,7 +325,7 @@ function buildVideoCardHtml(parsedLine) {
 }
 
 function processInlineExtensions(line, stash, customRenderMathML) {
-  if (!line || (line.indexOf('$') < 0 && line.indexOf('==') < 0 && line.indexOf('[^') < 0)) {
+  if (!line || (line.indexOf('$') < 0 && line.indexOf('==') < 0 && line.indexOf('[^') < 0 && line.indexOf('cme-') < 0)) {
     return line;
   }
   const codeHolders = [];
@@ -549,7 +570,7 @@ function enhanceExternalLinks(el) {
 
 // marked + 扩展预处理 + DOMPurify 单一安全防线（始终剥离裸 <iframe>/<script>/<svg>/事件与内联 style）
 export function sanitizedMarkdown(md, opts = {}) {
-  const text = String(md == null ? '' : md);
+  const text = normalizeInlineEmphasis(String(md == null ? '' : md));
   const purifier = getPurifier();
   if (purifier) {
     const pre = preprocessMarkdownExtensions(text, opts.renderMathML);

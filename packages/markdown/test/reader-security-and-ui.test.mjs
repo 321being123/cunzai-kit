@@ -4,6 +4,7 @@ import { JSDOM } from 'jsdom';
 import { renderMathML } from '../src/katex/index.js';
 import {
   renderMarkdownSafe,
+  sanitizedMarkdown,
   normalizeInlineEmphasis,
   buildMarkdownOutline,
   DEFAULT_CALLOUT_LABELS,
@@ -269,4 +270,38 @@ test('阅读端保留段落间额外空行、转义独立短横线不误判为�
   assert.notEqual(internalRel.getAttribute('target'), '_blank');
   assert.notEqual(internalSameOrigin.getAttribute('target'), '_blank');
   assert.notEqual(anchorLink.getAttribute('target'), '_blank');
+});
+
+test('阅读端兼容存量旧色名（普通段落/对齐块/表格且保护行内代码）及中文边界斜体与粗斜体（v1.0.20 回归）', async () => {
+  // 1. 直接调用 sanitizedMarkdown 对不含 $/==/[^ 的行也必须归一化旧色名，且保护反引号行内代码
+  const directHtml = sanitizedMarkdown('重点：<span class="cme-fg-red-600">（澄清）</span>与行内代码 `cme-fg-red-600`');
+  assert.ok(directHtml.includes('class="cme-fg-df2a3f"'), '旧色名应归一化为 cme-fg-df2a3f: ' + directHtml);
+  assert.ok(directHtml.includes('<code>cme-fg-red-600</code>'), '反引号代码中的色名不得被误改写: ' + directHtml);
+
+  // 2. 对齐块、GFM 表格内旧色名 + 中文语境下斜体/粗斜体包裹色签与中文括号 + 列表项与乘法保护
+  const md = [
+    '<p class="cme-align-center"><span class="cme-fg-red-700">居中标题</span></p>',
+    '',
+    '| 列A | 列B |',
+    '| --- | --- |',
+    '| <span class="cme-fg-blue-600">蓝字</span> | 中文*<span class="cme-fg-df2a3f">斜体红字</span>*中文 |',
+    '',
+    '测试中文***<span class="cme-fg-df2a3f">粗斜红字</span>***结束，以及中文*（斜体括号）*尾部与 a * b * c 乘法。',
+    '',
+    '* 列表项含中文*（斜体）*文本',
+  ].join('\n');
+
+  const el = document.createElement('div');
+  await renderMarkdownSafe(el, md, { renderMathML });
+  const html = el.innerHTML;
+  assert.ok(html.includes('cme-fg-a81b2c'), '对齐块旧色名应归一化: ' + html);
+  assert.ok(html.includes('cme-fg-117cee'), '表格旧色名应归一化: ' + html);
+  assert.ok(!html.includes('cme-fg-red-700') && !html.includes('cme-fg-blue-600'), '不应残留旧色名类名: ' + html);
+  assert.ok(html.includes('<em><span class="cme-fg-df2a3f">斜体红字</span></em>'), '表格内中文斜体红字应渲染为 em: ' + html);
+  assert.ok(html.includes('<strong>') && html.includes('<em>') && html.includes('粗斜红字'), '中文粗斜红字应渲染 strong+em: ' + html);
+  assert.ok(!el.textContent.includes('***'), '正文不得裸露 *** 源码: ' + el.textContent);
+  assert.ok(html.includes('<em>（斜体括号）</em>'), '中文括号斜体应渲染为 em: ' + html);
+  assert.ok(el.textContent.includes('a * b * c'), '带空白的乘法星号不得被误判为斜体: ' + el.textContent);
+  assert.equal(el.querySelectorAll('ul > li').length, 1, '行首 * 列表项应保持为 ul > li: ' + html);
+  assert.ok(el.querySelector('ul > li')?.innerHTML.includes('<em>（斜体）</em>'), '列表项内中文斜体应正常渲染: ' + html);
 });

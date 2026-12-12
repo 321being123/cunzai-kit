@@ -934,8 +934,17 @@ function findMatchingParen(s, openIdx) {
 function findSingleDelim(s, ch, startIdx) {
   for (var i = startIdx; i < s.length; i++) {
     if (s[i] === '\\') { i += 1; continue; }
-    if (s[i] === ch && s[i - 1] !== ch && s[i + 1] !== ch && !/\s/.test(s[i - 1])) {
-      return i;
+    if (s[i] === ch && s[i - 1] !== ch && !/\s/.test(s[i - 1])) {
+      if (s[i + 1] !== ch) {
+        return i;
+      }
+      // 兼容紧邻斜体后接加粗（如 *斜体***加粗**）：若后续存在成对双星号闭合，则首位 * 用于闭合斜体
+      if (s[i + 1] === ch && s[i + 2] === ch && s[i + 3] !== ch) {
+        var restClose = s.indexOf(ch + ch, i + 3);
+        if (restClose > i + 3 && s.slice(i + 3, restClose).indexOf('\n') < 0) {
+          return i;
+        }
+      }
     }
   }
   return -1;
