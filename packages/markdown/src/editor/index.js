@@ -1275,11 +1275,22 @@ function buildCustomExtensions(vendor, ctxOpts) {
         const bar = document.createElement('div');
         bar.className = 'se-atom-bar';
         bar.innerHTML = '<span class="se-atom-label">' + SE_ICONS.code + ' 复杂源码块（原样保留）</span>';
+        const actions = document.createElement('div');
+        actions.className = 'se-atom-actions';
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
         editBtn.className = 'se-atom-btn';
+        editBtn.setAttribute('data-se-raw-edit', '1');
         editBtn.textContent = '编辑源码';
-        bar.appendChild(editBtn);
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'se-atom-btn se-atom-btn-danger';
+        deleteBtn.setAttribute('data-se-raw-delete', '1');
+        deleteBtn.setAttribute('aria-label', '删除复杂源码块');
+        deleteBtn.textContent = '删除';
+        actions.appendChild(editBtn);
+        actions.appendChild(deleteBtn);
+        bar.appendChild(actions);
         const preview = document.createElement('div');
         preview.className = 'se-raw-preview ' + contentClassName;
         const ta = document.createElement('textarea');
@@ -1301,6 +1312,17 @@ function buildCustomExtensions(vendor, ctxOpts) {
           editBtn.textContent = opening ? '收起源码' : '编辑源码';
           if (opening) ta.focus();
         });
+        deleteBtn.addEventListener('click', () => {
+          if (typeof ctx.getPos === 'function') {
+            const pos = ctx.getPos();
+            if (typeof pos === 'number') {
+              ctx.editor.chain().command((c) => {
+                c.tr.delete(pos, pos + ctx.node.nodeSize);
+                return true;
+              }).run();
+            }
+          }
+        });
         ta.addEventListener('input', () => {
           if (typeof ctx.getPos === 'function') {
             const pos = ctx.getPos();
@@ -1315,7 +1337,10 @@ function buildCustomExtensions(vendor, ctxOpts) {
 
         return {
           dom,
-          stopEvent(ev) { return ev.target === ta || ev.target === editBtn; },
+          stopEvent(ev) {
+            const target = ev && ev.target;
+            return target === ta || (target && actions.contains(target));
+          },
           update(updated) {
             if (updated.type !== ctx.node.type) return false;
             ctx.node = updated;

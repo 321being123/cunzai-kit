@@ -956,6 +956,197 @@ function splitLinkTarget(raw) {
   return { href: m[1].replace(/^<|>$/g, ''), title: m[2] || '' };
 }
 
+function normalizeTableCellInlineSrc(rawCell) {
+  var str = String(rawCell == null ? '' : rawCell).trim();
+  if (!str) return '';
+  // 防御性剥离误入表格单元格的块级 <p ...>...</p> / <div>...</div> 包裹（保留内部行内格式与段落换行）
+  if (/<\/?(?:p|div)\b/i.test(str)) {
+    str = str
+      .replace(/<\/(?:p|div)>\s*(?:<br\s*\/?>\s*)*<(?:p|div)(?:\s+[^>]*)?>/gi, '<br>')
+      .replace(/<\/(?:p|div)>\s*(?:<br\s*\/?>\s*)+/gi, '<br>')
+      .replace(/(?:<br\s*\/?>\s*)+<(?:p|div)(?:\s+[^>]*)?>/gi, '<br>')
+      .replace(/<(?:p|div)(?:\s+[^>]*)?>/gi, '')
+      .replace(/<\/(?:p|div)>/gi, '<br>')
+      .replace(/^(?:<br\s*\/?>)+|(?:<br\s*\/?>)+$/gi, '');
+  }
+  return str;
+}
+
+function decodeHtmlTableEntities(str) {
+  return String(str == null ? '' : str)
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&#x27;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&amp;/gi, '&');
+}
+
+function decodeTextNodesEntities(nodes) {
+  if (!Array.isArray(nodes)) return [];
+  for (var i = 0; i < nodes.length; i++) {
+    var n = nodes[i];
+    if (n && n.type === 'text' && typeof n.text === 'string' && n.text.indexOf('&') >= 0) {
+      n.text = decodeHtmlTableEntities(n.text);
+    }
+  }
+  return nodes;
+}
+
+function normalizeHtmlTableCellToInlineMd(rawHtml) {
+  var s = normalizeTableCellInlineSrc(rawHtml);
+  if (!s || /^(&nbsp;|\s)+$/i.test(s)) return '';
+  s = s.replace(/&nbsp;/gi, ' ');
+  // 常见简单行内语义标签归一为 Markdown，便于原生 Tiptap 单元格直接编辑
+  s = s
+    .replace(/<(strong|b)>([^<>\r\n]+)<\/\1>/gi, '**$2**')
+    .replace(/<(em|i)>([^<>\r\n]+)<\/\1>/gi, '*$2*')
+    .replace(/<(s|del)>([^<>\r\n]+)<\/\1>/gi, '~~$2~~')
+    .replace(/<code>([^<>\r\n]+)<\/code>/gi, '`$1`');
+  return s.trim();
+}
+
+function parseHtmlTableCellAttrs(rawAttrs) {
+  var attrStr = String(rawAttrs || '').trim();
+  if (!attrStr) return { ok: true, colspan: 1, rowspan: 1, textAlign: null };
+  var colspan = 1;
+  var rowspan = 1;
+  var textAlign = null;
+  var re = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  var consumed = 0;
+  var m;
+  while ((m = re.exec(attrStr)) !== null) {
+    if (attrStr.slice(consumed, m.index).trim()) return { ok: false };
+    consumed = re.lastIndex;
+    var name = m[1].toLowerCase();
+    var val = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : (m[4] || ''));
+    if (name === 'colspan') {
+      var cs = parseInt(val, 10);
+      if (!isFinite(cs) || cs < 1 || cs > 50) return { ok: false };
+      colspan = cs;
+    } else if (name === 'rowspan') {
+      var rs = parseInt(val, 10);
+      if (!isFinite(rs) || rs < 1 || rs > 100) return { ok: false };
+      rowspan = rs;
+    } else if (name === 'class') {
+      var clsTokens = val.trim().split(/\s+/).filter(Boolean);
+      for (var ci = 0; ci < clsTokens.length; ci++) {
+        var cm = clsTokens[ci].match(/^cme-align-(left|center|right|justify)$/i);
+        if (!cm) return { ok: false };
+        if (cm[1].toLowerCase() !== 'left') textAlign = cm[1].toLowerCase();
+      }
+    } else if (name === 'data-cme-align' || name === 'align') {
+      var al = val.trim().toLowerCase();
+      if (al === 'center' || al === 'right' || al === 'justify') textAlign = al;
+      else if (al !== 'left' && al !== '') return { ok: false };
+    } else {
+      return { ok: false };
+    }
+  }
+  if (attrStr.slice(consumed).trim()) return { ok: false };
+  return { ok: true, colspan: colspan, rowspan: rowspan, textAlign: textAlign };
+}
+
+/**
+ * 尝试将干净的原生 HTML <table>（含 colspan / rowspan 合并单元格）解析为原生可编辑的 Tiptap table 节点；
+ * 若包含嵌套表格、自定义 style/复杂块标签或非法网格跨度，则返回 null 退回 rawMarkdownBlock 无损保护。
+ */
+function tryParseEditableHtmlTable(body) {
+  var trimmed = String(body == null ? '' : body).trim();
+  var outerM = trimmed.match(/^<table(\s+[^>]*)?>([\s\S]*)<\/table>$/i);
+  if (!outerM) return null;
+  var tableAttr = String(outerM[1] || '').trim();
+  if (tableAttr) return null;
+  var inner = outerM[2];
+  // 含嵌套表格、脚本、复杂块级标签或内联样式时保持 rawMarkdownBlock 原样保护
+  if (/<(?:table|script|iframe|style|svg|form|object|embed|ul|ol|blockquote|pre|h[1-6]|img|video|audio|colgroup|caption)\b/i.test(inner)) {
+    return null;
+  }
+  if (/\s(?:style|on[a-z]+)\s*=/i.test(inner)) {
+    return null;
+  }
+  var stripped = inner.replace(/<\/?(?:thead|tbody|tfoot)\s*>/gi, '');
+  var rowRe = /<tr(\s+[^>]*)?>([\s\S]*?)<\/tr>/gi;
+  var rowsMeta = [];
+  var lastRowEnd = 0;
+  var rm;
+  while ((rm = rowRe.exec(stripped)) !== null) {
+    if (stripped.slice(lastRowEnd, rm.index).trim()) return null;
+    if (rm[1] && rm[1].trim()) return null;
+    lastRowEnd = rowRe.lastIndex;
+    var rowHtml = rm[2];
+    var cellRe = /<(th|td)(\s+[^>]*)?>([\s\S]*?)<\/\1>/gi;
+    var rowCells = [];
+    var lastCellEnd = 0;
+    var cm;
+    while ((cm = cellRe.exec(rowHtml)) !== null) {
+      if (rowHtml.slice(lastCellEnd, cm.index).trim()) return null;
+      lastCellEnd = cellRe.lastIndex;
+      var parsedAttr = parseHtmlTableCellAttrs(cm[2]);
+      if (!parsedAttr.ok) return null;
+      rowCells.push({
+        type: cm[1].toLowerCase() === 'th' ? 'tableHeader' : 'tableCell',
+        colspan: parsedAttr.colspan,
+        rowspan: parsedAttr.rowspan,
+        textAlign: parsedAttr.textAlign,
+        rawHtml: cm[3],
+      });
+    }
+    if (rowHtml.slice(lastCellEnd).trim()) return null;
+    if (!rowCells.length) return null;
+    rowsMeta.push(rowCells);
+  }
+  if (stripped.slice(lastRowEnd).trim()) return null;
+  if (!rowsMeta.length) return null;
+
+  // 校验 ProseMirror 矩形表格网格几何合法性（防 rowspan 越界或列宽参差导致 prosemirror-tables 异常）
+  var rowCount = rowsMeta.length;
+  var occupied = [];
+  for (var ri = 0; ri < rowCount; ri++) occupied.push({});
+  var expectedCols = -1;
+  for (var r = 0; r < rowCount; r++) {
+    var col = 0;
+    var cells = rowsMeta[r];
+    for (var ci = 0; ci < cells.length; ci++) {
+      while (occupied[r][col]) col += 1;
+      var cell = cells[ci];
+      if (r + cell.rowspan > rowCount) return null;
+      for (var dr = 0; dr < cell.rowspan; dr++) {
+        for (var dc = 0; dc < cell.colspan; dc++) {
+          if (occupied[r + dr][col + dc]) return null;
+          occupied[r + dr][col + dc] = true;
+        }
+      }
+      col += cell.colspan;
+    }
+    while (occupied[r][col]) col += 1;
+    if (col < 1 || col > 50) return null;
+    if (expectedCols < 0) expectedCols = col;
+    else if (col !== expectedCols) return null;
+  }
+
+  var tiptapRows = rowsMeta.map(function (cells) {
+    return {
+      type: 'tableRow',
+      content: cells.map(function (c) {
+        var cellAttrs = {};
+        if (c.colspan > 1) cellAttrs.colspan = c.colspan;
+        if (c.rowspan > 1) cellAttrs.rowspan = c.rowspan;
+        if (c.textAlign) cellAttrs.textAlign = c.textAlign;
+        var inlineSrc = normalizeHtmlTableCellToInlineMd(c.rawHtml);
+        var inlineNodes = inlineSrc ? decodeTextNodesEntities(parseInlineToTiptap(inlineSrc)) : [];
+        var cellNode = {
+          type: c.type,
+          content: [{ type: 'paragraph', content: inlineNodes }],
+        };
+        if (Object.keys(cellAttrs).length > 0) cellNode.attrs = cellAttrs;
+        return cellNode;
+      }),
+    };
+  });
+  return { type: 'table', content: tiptapRows };
+}
+
 // ---------- 3. Markdown -> Tiptap Document JSON（含顶层块切片锚定） ----------
 function blockToTiptapNode(blk) {
   var body = blk.body;
@@ -1023,7 +1214,7 @@ function blockToTiptapNode(blk) {
       },
     };
   } else if (blk.kind === 'raw_block') {
-    node = { type: 'rawMarkdownBlock', attrs: { rawText: body } };
+    node = tryParseEditableHtmlTable(body) || { type: 'rawMarkdownBlock', attrs: { rawText: body } };
   } else if (blk.kind === 'callout') {
     var cLines = body.split(/\r?\n/);
     var headM = cLines[0].match(/^\s{0,3}>\s*\[!(TIP|NOTE|WARNING|CAUTION|IMPORTANT)\]\s*$/i);
@@ -1052,21 +1243,6 @@ function blockToTiptapNode(blk) {
       if (/^:-+:$/.test(rawDelim)) colAligns.push('center');
       else if (/^-+:$/.test(rawDelim)) colAligns.push('right');
       else colAligns.push(null);
-    }
-    function normalizeTableCellInlineSrc(rawCell) {
-      var str = String(rawCell == null ? '' : rawCell).trim();
-      if (!str) return '';
-      // 防御性剥离误入 GFM 表格单元格的块级 <p ...>...</p> 包裹（保留内部行内格式与段落换行）
-      if (/<\/?p\b/i.test(str)) {
-        str = str
-          .replace(/<\/p>\s*(?:<br\s*\/?>\s*)*<p(?:\s+[^>]*)?>/gi, '<br>')
-          .replace(/<\/p>\s*(?:<br\s*\/?>\s*)+/gi, '<br>')
-          .replace(/(?:<br\s*\/?>\s*)+<p(?:\s+[^>]*)?>/gi, '<br>')
-          .replace(/<p(?:\s+[^>]*)?>/gi, '')
-          .replace(/<\/p>/gi, '<br>')
-          .replace(/^(?:<br\s*\/?>)+|(?:<br\s*\/?>)+$/gi, '');
-      }
-      return str;
     }
     var rows = [];
     rows.push({
@@ -1416,6 +1592,55 @@ function serializeBlockNode(node) {
         });
       });
       if (hasMergedCells) {
+        function escapeCellHtml(text) {
+          return String(text == null ? '' : text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+        }
+        function serializeInlineNodesToHtml(nodes) {
+          if (!Array.isArray(nodes) || !nodes.length) return '';
+          var out = '';
+          for (var i = 0; i < nodes.length; i++) {
+            var n = nodes[i];
+            if (!n) continue;
+            if (n.type === 'hardBreak') {
+              out += '<br>';
+            } else if (n.type === 'text') {
+              var seg = escapeCellHtml(n.text || '');
+              var marks = n.marks || [];
+              var hasCode = marks.some(function (m) { return m.type === 'code'; });
+              if (hasCode) seg = '<code>' + seg + '</code>';
+              for (var mi = 0; mi < marks.length; mi++) {
+                var m = marks[mi];
+                if (m.type === 'code') continue;
+                if (m.type === 'bold') seg = '<strong>' + seg + '</strong>';
+                else if (m.type === 'italic') seg = '<em>' + seg + '</em>';
+                else if (m.type === 'underline') seg = '<u>' + seg + '</u>';
+                else if (m.type === 'strike') seg = '<s>' + seg + '</s>';
+                else if (m.type === 'highlight') {
+                  var bgId = m.attrs && m.attrs.color ? normalizeColorId(m.attrs.color) : null;
+                  seg = bgId ? '<mark class="cme-bg-' + bgId + '">' + seg + '</mark>' : '<mark>' + seg + '</mark>';
+                } else if (m.type === 'textColor') {
+                  var fgId = m.attrs && m.attrs.color ? normalizeColorId(m.attrs.color) : null;
+                  if (fgId) seg = '<span class="cme-fg-' + fgId + '">' + seg + '</span>';
+                } else if (m.type === 'fontSize') {
+                  var fsId = m.attrs && m.attrs.size ? normalizeFontSizeId(m.attrs.size) : null;
+                  if (fsId) seg = '<span class="cme-fs-' + fsId + '">' + seg + '</span>';
+                } else if (m.type === 'link') {
+                  var href = (m.attrs && m.attrs.href) || '';
+                  if (/^(?:https?:\/\/|mailto:|\/)/i.test(href)) {
+                    seg = '<a href="' + escapeCellHtml(href).replace(/"/g, '&quot;') + '">' + seg + '</a>';
+                  }
+                }
+              }
+              out += seg;
+            } else {
+              out += escapeCellHtml(serializeInlineNodes([n]));
+            }
+          }
+          return out;
+        }
         var htmlRows = rawRows.map(function (row) {
           var htmlCells = (row.content || []).map(function (cell) {
             var tag = cell.type === 'tableHeader' ? 'th' : 'td';
@@ -1424,7 +1649,9 @@ function serializeBlockNode(node) {
             if (cell.attrs && cell.attrs.rowspan > 1) attrs.push('rowspan="' + cell.attrs.rowspan + '"');
             var al = cell.attrs && cell.attrs.textAlign;
             if (al === 'center' || al === 'right' || al === 'justify') attrs.push('class="cme-align-' + al + '"');
-            var inner = (cell.content || []).map(serializeBlockNode).join('<br>').replace(/\r?\n/g, '<br>');
+            var inner = (cell.content || []).map(function (blkNode) {
+              return serializeInlineNodesToHtml(blkNode.content || []);
+            }).join('<br>');
             return '<' + tag + (attrs.length ? ' ' + attrs.join(' ') : '') + '>' + inner + '</' + tag + '>';
           }).join('');
           return '<tr>' + htmlCells + '</tr>';

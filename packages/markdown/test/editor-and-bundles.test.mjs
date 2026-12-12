@@ -1377,3 +1377,48 @@ test('v1.0.18 F-01 回归：所见即所得真实回车留空行、文末留空�
   ed3.destroy();
   ed4.destroy();
 });
+
+test('v1.0.21 干净合并单元格 HTML 表格可直接在 WYSIWYG 编辑，复杂源码块提供一键删除按钮', () => {
+  const dom = new JSDOM('<!DOCTYPE html><html><body><div id="h-tbl"></div><div id="h-raw"></div></body></html>', {
+    runScripts: 'outside-only',
+    url: 'https://clean-project.example.com/',
+  });
+  const { window } = dom;
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/katex-mathml.iife.min.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/reader.iife.min.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(DIST, 'bundle/editor.iife.min.js'), 'utf8'));
+
+  // 1. 干净合并单元格 HTML 表格渲染为原生可编辑 <table>，不套只读 .se-raw-block
+  const tblMd = '<table>\n<tbody>\n<tr><th colspan="2">合并表头</th></tr>\n<tr><td>左格</td><td>右格</td></tr>\n</tbody>\n</table>';
+  const hostTbl = window.document.getElementById('h-tbl');
+  const edTbl = window.CunzaiMarkdownEditor.create(hostTbl, {
+    initialMode: 'wysiwyg',
+    value: tblMd,
+  });
+  assert.equal(hostTbl.querySelector('.se-raw-block'), null, '干净合并表格不应落入只读复杂源码块');
+  const thEl = hostTbl.querySelector('.ProseMirror table th');
+  assert.ok(thEl && thEl.getAttribute('colspan') === '2', '原生表格应保留 colspan=2');
+  assert.equal(edTbl.getValue(), tblMd, '未编辑时保持原样往返');
+
+  // 直接删除整表
+  edTbl._tiptap.commands.setTextSelection(4);
+  edTbl._tiptap.commands.deleteTable();
+  assert.equal(edTbl.getValue().trim(), '', '原生表格应可直接删除');
+
+  // 2. 真正的复杂源码块（如 <details>）提供可点击的「删除」按钮并彻底移除块
+  const rawMd = '前文段落\n\n<details><summary>展开</summary>内容</details>\n\n后文段落';
+  const hostRaw = window.document.getElementById('h-raw');
+  const edRaw = window.CunzaiMarkdownEditor.create(hostRaw, {
+    initialMode: 'wysiwyg',
+    value: rawMd,
+  });
+  const delBtn = hostRaw.querySelector('.se-raw-block [data-se-raw-delete="1"]');
+  assert.ok(delBtn, '复杂源码块顶栏必须提供删除按钮');
+  delBtn.click();
+  assert.equal(hostRaw.querySelector('.se-raw-block'), null, '点击删除后复杂源码块应被移除');
+  assert.ok(!edRaw.getValue().includes('<details>'), '删除后源码不得残留已删块: ' + edRaw.getValue());
+  assert.ok(edRaw.getValue().includes('前文段落') && edRaw.getValue().includes('后文段落'));
+
+  edTbl.destroy();
+  edRaw.destroy();
+});

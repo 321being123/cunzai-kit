@@ -419,3 +419,45 @@ test('兼容历史 Tailwind 色名（cme-fg-red-600 等）、粗斜体 *** 与�
   assert.ok(adjNodes.find((n) => n.text === '后粗')?.marks.some((m) => m.type === 'bold'));
   assert.ok(adjNodes.find((n) => n.text === '后斜')?.marks.some((m) => m.type === 'italic'));
 });
+
+test('v1.0.21 干净合并单元格 HTML <table> 解析为原生可编辑 table 节点，非法/嵌套表格安全退回 rawMarkdownBlock', () => {
+  const htmlTable = [
+    '<table>',
+    '<tbody>',
+    '<tr><th colspan="2">场景标题<br><strong>副标题</strong></th></tr>',
+    '<tr><td>角色扮演</td><td>张总 &amp; 小A：a &lt; b</td></tr>',
+    '</tbody>',
+    '</table>',
+  ].join('\n');
+
+  const doc = markdownToTiptapDoc(htmlTable);
+  assert.equal(doc.content[0].type, 'table', '干净合并单元格 HTML 表格应解析为原生 Tiptap table');
+  const r0c0 = doc.content[0].content[0].content[0];
+  assert.equal(r0c0.type, 'tableHeader');
+  assert.equal(r0c0.attrs.colspan, 2);
+  const r1c1Text = doc.content[0].content[1].content[1].content[0].content.map((n) => n.text || '').join('');
+  assert.equal(r1c1Text, '张总 & 小A：a < b', '单元格内 HTML 实体应正确解码');
+
+  // 未触碰时保持逐字节无损往返
+  assert.equal(tiptapDocToMarkdown(doc, htmlTable, false), htmlTable);
+  assert.equal(tiptapDocToMarkdown(doc, htmlTable, true), htmlTable);
+
+  // 编辑单元格后可正常重序列化并保留 colspan，且内部加粗输出合法 <strong> 而非裸 **
+  const edited = JSON.parse(JSON.stringify(doc));
+  edited.content[0].content[1].content[1].content[0].content = [
+    { type: 'text', text: '已修改对话', marks: [{ type: 'bold' }] },
+    { type: 'text', text: ' <1分钟' },
+  ];
+  const reMd = tiptapDocToMarkdown(edited, htmlTable, true);
+  assert.ok(reMd.includes('<th colspan="2">场景标题<br><strong>副标题</strong></th>'), '重序列化应保留 colspan 与 <strong>: ' + reMd);
+  assert.ok(reMd.includes('<td><strong>已修改对话</strong> &lt;1分钟</td>'), '编辑后的单元格加粗与转义应输出规范 HTML: ' + reMd);
+  assert.ok(!reMd.includes('**'), 'HTML 合并表格内不得残留裸 ** 导致阅读态无法解析: ' + reMd);
+
+  // 嵌套表格、带内联 style、或列数参差不齐的异常表格应安全退回 rawMarkdownBlock
+  const nestedTbl = '<table><tr><td><table><tr><td>内嵌</td></tr></table></td></tr></table>';
+  assert.equal(markdownToTiptapDoc(nestedTbl).content[0].type, 'rawMarkdownBlock');
+  const styledTbl = '<table><tr><td style="color:red">带样式</td></tr></table>';
+  assert.equal(markdownToTiptapDoc(styledTbl).content[0].type, 'rawMarkdownBlock');
+  const raggedTbl = '<table><tr><td>A</td><td>B</td></tr><tr><td>只有一格</td></tr></table>';
+  assert.equal(markdownToTiptapDoc(raggedTbl).content[0].type, 'rawMarkdownBlock');
+});
